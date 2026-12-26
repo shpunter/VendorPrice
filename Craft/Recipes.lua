@@ -33,6 +33,15 @@ function Recipes.Get(recipeID)
     return recipe
 end
 
+-- the same from a line of our lists (Items.lua, Spells.lua)
+local function Parse(text)
+    local recipe = { itemID = tonumber(text:match("^%d+")), made = 1, reagents = {} }
+    for reagent, n in text:gmatch("(%d+):(%d+)") do
+        recipe.reagents[#recipe.reagents + 1] = { tonumber(reagent), tonumber(n) }
+    end
+    return recipe
+end
+
 local taught = {}         -- the same, by recipe item ID
 
 -- the recipe that a recipe item (a pattern, plans, ...) teaches; nil if it makes no gear
@@ -41,12 +50,18 @@ function Recipes.Taught(itemID)
     if recipe then return recipe end
     local text = ns.RecipeItems[itemID]
     if not text then return nil end
-    recipe = { itemID = tonumber(text:match("^%d+")), made = 1, reagents = {} }
-    for reagent, n in text:gmatch("(%d+):(%d+)") do
-        recipe.reagents[#recipe.reagents + 1] = { tonumber(reagent), tonumber(n) }
-    end
+    recipe = Parse(text)
     taught[itemID] = recipe
     return recipe
+end
+
+local spells = {}         -- the same, by spell ID
+
+-- the recipe of a profession's spell, learned or not; nil if it makes no gear
+function Recipes.Spell(spellID)
+    local text = ns.RecipeSpells[spellID]
+    if text and not spells[spellID] then spells[spellID] = Parse(text) end
+    return spells[spellID]
 end
 
 -- The figures of a recipe; nil if what it makes can't be disenchanted, or isn't loaded:

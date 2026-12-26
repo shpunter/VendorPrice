@@ -1,6 +1,7 @@
 -- Adds a "Lowest" column to your own auctions (the All Auctions list of the
 -- Auctions tab): the lowest buyout for one of that item at the auction house now,
--- yours included. Green: nobody is cheaper than you. Red: somebody is.
+-- yours included, and how far that is from your own price for one. Green arrow up:
+-- it is higher now than your price. Red arrow down: it is lower.
 --
 -- The prices are looked up one item at a time, each time the list is shown, its
 -- refresh button is clicked or you cancel an auction. Purchases and scans go first.
@@ -9,7 +10,7 @@ local _, ns = ...
 local Looks, Buyer, Scan = ns.Looks, ns.Buyer, ns.Scan
 
 local COLUMN_TITLE = "Lowest"
-local COLUMN_WIDTH = 100
+local COLUMN_WIDTH = 146
 local INTERVAL = 0.2      -- seconds between checks for something to look up
 local TIMEOUT = 5         -- seconds to wait for an answer
 local CANCEL_WAIT = 2     -- seconds without lookups after a cancel, so the next one isn't held up
@@ -42,7 +43,36 @@ function AuctionMagicLowestCellMixin:Populate(rowData)
     self:Paint()
 end
 
+-- Your price for one. An auction still up has it as its buyout; a sold one has what
+-- the whole stack brings in. nil if it only takes bids.
+local function OwnPrice(auction)
+    if auction.status ~= Enum.AuctionStatus.Sold then return auction.buyoutAmount end
+    local amount = auction.buyoutAmount or auction.bidAmount
+    return amount and math.floor(amount / math.max(auction.quantity or 1, 1) + 0.5)
+end
+
+-- the arrow and the difference; nothing if there is none
+function AuctionMagicLowestCellMixin:ShowChange(change)
+    local changed = change ~= nil and change ~= 0
+    self.Arrow:SetShown(changed)
+    self.Change:SetShown(changed)
+    if not changed then return end
+    local copper = math.abs(change)
+    if copper >= 10000 then copper = math.floor(copper / 100) * 100 end   -- so it fits
+    self.Change:SetText(ns.Money(copper))
+    if change > 0 then
+        self.Arrow:SetTexCoord(0, 1, 0, 1)
+        self.Arrow:SetVertexColor(0.1, 1, 0.1)
+        self.Change:SetTextColor(0.1, 1, 0.1)
+    else
+        self.Arrow:SetTexCoord(0, 1, 1, 0)       -- upside down
+        self.Arrow:SetVertexColor(1, 0.25, 0.25)
+        self.Change:SetTextColor(1, 0.25, 0.25)
+    end
+end
+
 function AuctionMagicLowestCellMixin:Paint()
+    self:ShowChange(nil)
     local auction = self.auction
     if not auction then return self.Text:SetText("") end
     local key = Key(auction.itemKey)
@@ -51,13 +81,9 @@ function AuctionMagicLowestCellMixin:Paint()
     if not found.price then
         return self.Text:SetText(found.failed and "|cff808080?|r" or "|cff808080-|r")
     end
-    local text = ns.Money(found.price)
-    -- a sold auction's amount is what you get for the stack, so it can't be compared
-    if auction.status ~= Enum.AuctionStatus.Sold and auction.buyoutAmount then
-        local color = found.price < auction.buyoutAmount and "|cffff4040" or "|cff1aff1a"
-        text = color .. text .. "|r"
-    end
-    self.Text:SetText(text)
+    self.Text:SetText(ns.Money(found.price))
+    local own = OwnPrice(auction)
+    self:ShowChange(own and found.price - own)
 end
 
 local function Repaint()

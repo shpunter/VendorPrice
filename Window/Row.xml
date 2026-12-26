@@ -1,5 +1,5 @@
 <Ui xmlns="http://www.blizzard.com/wow/ui/">
-    <!-- one row of the Auction Magic window: icon, name, auction price, vendor price, disenchant, average disenchant profit -->
+    <!-- one row of the Auction Magic window: icon, name, auction price, vendor price, disenchant, average disenchant profit, return -->
     <Button name="AuctionMagicResultRowTemplate" virtual="true">
         <Size y="32"/>
         <Frames>
@@ -30,10 +30,16 @@
                         <Anchor point="LEFT" x="4" y="0"/>
                     </Anchors>
                 </Texture>
+                <FontString parentKey="Return" inherits="GameFontHighlightSmall" justifyH="RIGHT">
+                    <Size x="50" y="32"/>
+                    <Anchors>
+                        <Anchor point="RIGHT" relativeKey="$parent.Qty" relativePoint="LEFT" x="-10" y="0"/>
+                    </Anchors>
+                </FontString>
                 <FontString parentKey="DisenchantProfit" inherits="GameFontHighlightSmall" justifyH="RIGHT">
                     <Size x="82" y="32"/>
                     <Anchors>
-                        <Anchor point="RIGHT" relativeKey="$parent.Qty" relativePoint="LEFT" x="-10" y="0"/>
+                        <Anchor point="RIGHT" relativeKey="$parent.Return" relativePoint="LEFT" x="-4" y="0"/>
                     </Anchors>
                 </FontString>
                 <FontString parentKey="Disenchant" inherits="GameFontHighlightSmall" justifyH="RIGHT">

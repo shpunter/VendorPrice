@@ -1,6 +1,6 @@
 -- One row of the window's list (template AuctionMagicResultRowTemplate in
 -- Row.xml): icon, name, auction price, vendor price, what
--- disenchanting it gives and earns on average, a box for how many units to buy, and a Buy button.
+-- disenchanting it gives and earns on average, the return, a box for how many units to buy, and a Buy button.
 
 local _, ns = ...
 local Looks, Buyer, ui = ns.Looks, ns.Buyer, ns.ui
@@ -91,9 +91,17 @@ local function SetUpBuyButton(buy, data, qty)
     buy:SetScript("OnLeave", GameTooltip_Hide)
 end
 
+-- the profit (by vendor or by disenchanting, whichever is picked) as a share of the price
+local function ReturnText(data)
+    local worth = ns.Worth(data.itemID) or data.worth
+    local percent = math.floor(ns.Return(worth - data.auction, data.auction) * 100 + 0.5)
+    return string.format("|cff%s%d%%|r", percent < 0 and "ff4040" or "1aff1a", percent)
+end
+
 local function ShowDisenchant(button, data)
     button.Disenchant:SetText(ns.Disenchant.Text(data.itemID))
     button.DisenchantProfit:SetText(ns.Disenchant.ProfitText(data.itemID, data.auction))
+    button.Return:SetText(ReturnText(data))
 end
 
 -- the scroll box's element initializer

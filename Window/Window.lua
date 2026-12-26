@@ -5,7 +5,7 @@
 local _, ns = ...
 local Looks, Buyer, Auto, Scan, ui = ns.Looks, ns.Buyer, ns.Auto, ns.Scan, ns.ui
 
-local WIDTH, TOP_HEIGHT = 790, 78
+local WIDTH, TOP_HEIGHT = 844, 78
 local MIN_SCALE = 0.7     -- the window shrinks no further than this to fit the screen
 
 local rebuildPending = false
@@ -372,10 +372,10 @@ end
 
 local function BuildSortButtons(window)
     local disenchant = BuildSortButton(window, "disenchant", "Disenchant",
-        "Lists items whose materials, once disenchanted, sell for more on average than the item's auction price. Most average profit first.")
+        "Lists items whose materials, once disenchanted, sell for more on average than the item's auction price. Highest return on the price first.")
     disenchant:SetPoint("RIGHT", ui.limitLabel, "LEFT", -12, 0)
     local vendor = BuildSortButton(window, "vendor", "Vendor",
-        "Lists items a vendor pays more for than their auction price. Most vendor profit first.")
+        "Lists items a vendor pays more for than their auction price. Highest return on the price first.")
     vendor:SetPoint("RIGHT", disenchant, "LEFT", -2, 0)
 end
 

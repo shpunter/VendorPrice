@@ -1,5 +1,5 @@
--- The list in the window: the items of the scanned category with the most profit
--- (Rows.lua), most profit first. It is drawn once the category is scanned and
+-- The list in the window: the items of the scanned category with the highest
+-- return (Rows.lua), highest first. It is drawn once the category is scanned and
 -- the prices of its best items are looked up; after that only buying changes it, and only the
 -- rows of the item bought. The rows themselves are in ui.rows.
 
@@ -51,10 +51,11 @@ function ns.BuildList(window)
 
     -- lined up with the row template (Row.xml)
     Header(list, "Item")
-    Header(list, "Auction", 82, 549)
-    Header(list, "Vendor", 82, 463)
-    Header(list, "Disenchant", 226, 233)
-    Header(list, "Avg profit", 82, 147)
+    Header(list, "Auction", 82, 603)
+    Header(list, "Vendor", 82, 517)
+    Header(list, "Disenchant", 226, 287)
+    Header(list, "Avg profit", 82, 201)
+    Header(list, "Return", 50, 147)
     Header(list, "Qty", 46, 91)
 
     local scrollBox = CreateFrame("Frame", nil, list, "WowScrollBoxList")

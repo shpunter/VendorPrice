@@ -67,9 +67,9 @@ local function RecipeID(node)
     return (highest or info).recipeID
 end
 
-local function Paint(row, node)
-    local recipeID = RecipeID(node)
-    local f = recipeID and Recipes.Figures(Recipes.Get(recipeID))
+-- Puts the figures of a recipe on a row, this far from its top right corner, and
+-- returns their texts; without figures it hides them. Also for trainers (Trainer.lua).
+function ns.ShowFigures(row, f, right, top)
     if not f then
         local mark = marks[row]
         if mark then
@@ -77,11 +77,10 @@ local function Paint(row, node)
             mark.spend:Hide()
             mark.profit:Hide()
         end
-        return
+        return nil
     end
     local mark = Mark(row)
-    local right = row.LockedIcon:IsShown() and LOCK or 2
-    mark.spend:SetPoint("TOPRIGHT", row, "TOPRIGHT", -right, -1)
+    mark.spend:SetPoint("TOPRIGHT", row, "TOPRIGHT", -right, -top)
     mark.icon:SetTexture(C_Item.GetItemIconByID(f.outcomes[1][1]))
     if f.spend == 0 and not f.complete then
         mark.spend:SetText("|cff808080?|r")
@@ -92,6 +91,14 @@ local function Paint(row, node)
     mark.icon:Show()
     mark.spend:Show()
     mark.profit:Show()
+    return mark
+end
+
+local function Paint(row, node)
+    local recipeID = RecipeID(node)
+    local f = recipeID and Recipes.Figures(Recipes.Get(recipeID))
+    local right = f and row.LockedIcon:IsShown() and LOCK or 2
+    if not ns.ShowFigures(row, f, right, 1) then return end
     -- a long name makes room; the tooltip has it whole
     local count = row.Count:IsShown() and row.Count:GetStringWidth() or 0
     local room = row:GetWidth() - LABEL_LEFT - right - MONEY - ICON - 4 - count

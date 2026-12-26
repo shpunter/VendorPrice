@@ -25,11 +25,14 @@ Window\Keys.lua
 Window\Window.lua
 Craft\Prices.lua
 Craft\Items.lua
+Craft\Spells.lua
 Craft\Recipes.lua
 Craft\List.lua
+Craft\Trainer.lua
 Craft\Form.lua
 Craft\Tooltip.lua
 Craft\Column.lua
 Craft\Column.xml
 Owned\Lowest.lua
 Owned\Lowest.xml
+Sell\Post.lua
