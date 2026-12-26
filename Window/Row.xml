@@ -1,0 +1,67 @@
+<Ui xmlns="http://www.blizzard.com/wow/ui/">
+    <!-- one row of the Auction Magic window: icon, name, auction price, vendor price, disenchant, average disenchant profit -->
+    <Button name="AuctionMagicResultRowTemplate" virtual="true">
+        <Size y="32"/>
+        <Frames>
+            <!-- buy this item: how many units, then the button -->
+            <Button parentKey="BuyBtn" inherits="UIPanelButtonTemplate" text="Buy">
+                <Size x="58" y="20"/>
+                <Anchors>
+                    <Anchor point="RIGHT" x="-4" y="0"/>
+                </Anchors>
+            </Button>
+            <EditBox parentKey="Qty" inherits="InputBoxTemplate" autoFocus="false" numeric="true" letters="6">
+                <Size x="46" y="20"/>
+                <Anchors>
+                    <Anchor point="RIGHT" relativeKey="$parent.BuyBtn" relativePoint="LEFT" x="-6" y="0"/>
+                </Anchors>
+            </EditBox>
+        </Frames>
+        <Layers>
+            <Layer level="BACKGROUND">
+                <Texture parentKey="Stripe" setAllPoints="true" hidden="true">
+                    <Color r="1" g="1" b="1" a="0.05"/>
+                </Texture>
+            </Layer>
+            <Layer level="ARTWORK">
+                <Texture parentKey="Icon">
+                    <Size x="18" y="18"/>
+                    <Anchors>
+                        <Anchor point="LEFT" x="4" y="0"/>
+                    </Anchors>
+                </Texture>
+                <FontString parentKey="DisenchantProfit" inherits="GameFontHighlightSmall" justifyH="RIGHT">
+                    <Size x="82" y="32"/>
+                    <Anchors>
+                        <Anchor point="RIGHT" relativeKey="$parent.Qty" relativePoint="LEFT" x="-10" y="0"/>
+                    </Anchors>
+                </FontString>
+                <FontString parentKey="Disenchant" inherits="GameFontHighlightSmall" justifyH="RIGHT">
+                    <Size x="226" y="32"/>
+                    <Anchors>
+                        <Anchor point="RIGHT" relativeKey="$parent.DisenchantProfit" relativePoint="LEFT" x="-4" y="0"/>
+                    </Anchors>
+                </FontString>
+                <FontString parentKey="Vendor" inherits="GameFontHighlightSmall" justifyH="RIGHT">
+                    <Size x="82" y="22"/>
+                    <Anchors>
+                        <Anchor point="RIGHT" relativeKey="$parent.Disenchant" relativePoint="LEFT" x="-4" y="0"/>
+                    </Anchors>
+                </FontString>
+                <FontString parentKey="Auction" inherits="GameFontHighlightSmall" justifyH="RIGHT">
+                    <Size x="82" y="22"/>
+                    <Anchors>
+                        <Anchor point="RIGHT" relativeKey="$parent.Vendor" relativePoint="LEFT" x="-4" y="0"/>
+                    </Anchors>
+                </FontString>
+                <FontString parentKey="Name" inherits="GameFontHighlightSmall" justifyH="LEFT" wordwrap="false">
+                    <Anchors>
+                        <Anchor point="LEFT" relativeKey="$parent.Icon" relativePoint="RIGHT" x="6" y="0"/>
+                        <Anchor point="RIGHT" relativeKey="$parent.Auction" relativePoint="LEFT" x="-6" y="0"/>
+                    </Anchors>
+                </FontString>
+            </Layer>
+        </Layers>
+        <HighlightTexture file="Interface\QuestFrame\UI-QuestTitleHighlight" alphaMode="ADD"/>
+    </Button>
+</Ui>

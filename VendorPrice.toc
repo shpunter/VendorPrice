@@ -1,0 +1,35 @@
+## Interface: 16001
+## Title: Auction Magic
+## Notes: Shows what a vendor pays for an item in its tooltip, including in the auction house, so you can see it before you buy.
+## Version: 1.3
+## SavedVariables: AuctionMagicUnsellable, AuctionMagicLimit, AuctionMagicMinProfit, AuctionMagicSort, AuctionMagicDisenchants, AuctionMagicPrices, AuctionMagicMerchants
+Core.lua
+Learn.lua
+Tooltip.lua
+Totals.lua
+Column\Column.lua
+Column\Column.xml
+Window\Shared.lua
+Window\Looks.lua
+Window\NoDisenchant.lua
+Window\Disenchant.lua
+Window\DisenchantLearn.lua
+Window\Scan.lua
+Window\Rows.lua
+Window\Buyer.lua
+Window\Auto.lua
+Window\RowView.lua
+Window\Row.xml
+Window\List.lua
+Window\Keys.lua
+Window\Window.lua
+Craft\Prices.lua
+Craft\Items.lua
+Craft\Recipes.lua
+Craft\List.lua
+Craft\Form.lua
+Craft\Tooltip.lua
+Craft\Column.lua
+Craft\Column.xml
+Owned\Lowest.lua
+Owned\Lowest.xml
