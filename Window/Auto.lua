@@ -36,6 +36,10 @@ function Auto.Next()
         Auto.waiting = true                  -- AUCTION_HOUSE_THROTTLED_SYSTEM_READY resumes
         return
     end
+    if ns.Posting.TakeTurn() then            -- what you put up for auction goes first
+        Auto.waiting = true
+        return
+    end
     Auto.waiting = false
     local entry = table.remove(#Auto.queue > 0 and Auto.queue or Auto.later, 1)
     Auto.current = entry

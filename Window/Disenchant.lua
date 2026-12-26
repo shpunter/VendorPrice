@@ -7,6 +7,10 @@
 -- band gives; that is older data, from
 -- https://warcraft.wiki.gg/wiki/Disenchanting_tables, so it is corrected by what your
 -- own disenchants give.
+--
+-- This is the only place that knows any of it. Other addons ask through the globals
+-- AuctionMagic_CanDisenchant, AuctionMagic_Disenchant and
+-- AuctionMagic_AddDisenchantTooltip.
 
 local _, ns = ...
 
@@ -169,13 +173,26 @@ local function Merge(quality, class, bands, band)
     return list, n
 end
 
+-- Whether an item (an id or a link) can be disenchanted, also if it isn't known what it
+-- gives; then its quality, class and level. false while the item isn't loaded.
+function Disenchant.Can(item)
+    local _, _, quality, level, _, _, _, _, slot, _, _, class = C_Item.GetItemInfo(item)
+    if not level or level < MIN_LEVEL or quality < 2 or quality > 4 then return false end
+    if (class ~= WEAPON and class ~= ARMOR) or NOT_GEAR[slot] or ns.NoDisenchant[ns.ToItemID(item)] then return false end
+    return true, quality, class, level
+end
+
+-- Global for Bag and KeyNav, which offer such items for disenchanting.
+function AuctionMagic_CanDisenchant(item)
+    return (Disenchant.Can(item))
+end
+
 -- list of { material, min, max, chance, average? }, likeliest first, and how many of
 -- your disenchants it is based on; nil if the item (an id or a link) can't be
 -- disenchanted
 function Disenchant.Outcomes(item)
-    local _, _, quality, level, _, _, _, _, slot, _, _, class = C_Item.GetItemInfo(item)
-    if not level or level < MIN_LEVEL or quality < 2 or quality > 4 then return nil end
-    if (class ~= WEAPON and class ~= ARMOR) or NOT_GEAR[slot] or ns.NoDisenchant[ns.ToItemID(item)] then return nil end
+    local can, quality, class, level = Disenchant.Can(item)
+    if not can then return nil end
     local bands, band, key = Band(quality, class, level)
     local m = merged[key]
     if not m then
@@ -191,12 +208,11 @@ function Disenchant.Outcomes(item)
     return m.list, m.n
 end
 
--- Global for ProfCalc, which marks it in the bags: the likeliest material of an item
--- (an id or a link), its min and max; nil if none, or while the item isn't loaded.
+-- Global for ProfCalc, which marks them in the bags: every material an item (an id or
+-- a link) may give, a list of { material, min, max, chance }, likeliest first; nil if
+-- none, or while the item isn't loaded. Not to be changed: it is shared.
 function AuctionMagic_Disenchant(item)
-    local outcomes = Disenchant.Outcomes(item)
-    if not outcomes then return nil end
-    return outcomes[1][1], outcomes[1][2], outcomes[1][3]
+    return (Disenchant.Outcomes(item))
 end
 
 -- one of your disenchants: the item, and what it gave as { [itemID] = count }
@@ -345,7 +361,7 @@ local function MoneyText(outcome, format)
     return low == high and low or low .. " - " .. high
 end
 
--- the material's icon and how many, as ProfCalc marks them in the bags
+-- the material's icon and how many
 local function CountText(outcome)
     local low, high = outcome[2], outcome[3]
     return string.format("|T%s:14:14:0:0:64:64:5:59:5:59|t %s",
@@ -385,6 +401,74 @@ function Disenchant.ProfitText(itemID, auction)
     return ProfitText(average - auction, Short)
 end
 
+-- the material's icon, how many and its name
+local function MaterialText(outcome)
+    return CountText(outcome) .. " " .. (C_Item.GetItemInfo(outcome[1]) or ("item " .. outcome[1]))
+end
+
+-- an outcome with its chance
+local function ChanceText(outcome)
+    return string.format("%s%% %s", math.floor(outcome[4] * 10 + 0.5) / 10, MaterialText(outcome))
+end
+
+local function AddLearnedLine(tooltip, learnedFrom)
+    if learnedFrom == 0 then return end
+    tooltip:AddLine(string.format("Corrected by %d |4disenchant:disenchants; of yours", learnedFrom), 0.7, 0.7, 0.7)
+end
+
+-- Every material that disenchanting all these items may give: list of
+-- { material, min, max, average }, most first, and how many of the items it is
+-- unknown for. A material that isn't certain to come has a min of 0.
+local function Total(items)
+    local list, byMaterial, unknown = {}, {}, 0
+    for _, item in ipairs(items) do
+        local outcomes = Disenchant.Outcomes(item)
+        if not outcomes then unknown = unknown + 1 end
+        for _, o in ipairs(outcomes or {}) do
+            local t = byMaterial[o[1]]
+            if not t then
+                t = { o[1], 0, 0, 0 }
+                byMaterial[o[1]] = t
+                list[#list + 1] = t
+            end
+            if o[4] >= 100 then t[2] = t[2] + o[2] end
+            t[3] = t[3] + o[3]
+            t[4] = t[4] + (o[5] or (o[2] + o[3]) / 2) * o[4] / 100
+        end
+    end
+    table.sort(list, function(x, y)
+        if x[4] ~= y[4] then return x[4] > y[4] end
+        return x[1] < y[1]
+    end)
+    return list, unknown
+end
+
+-- Global for ProfCalc and Bag: adds to a tooltip everything these items (a list of ids
+-- or links) may give. One item: each material with its chance. Several: how many of
+-- each material all of them together give, at least, at most and on average.
+function AuctionMagic_AddDisenchantTooltip(tooltip, items)
+    if #items == 1 then
+        local outcomes, learnedFrom = Disenchant.Outcomes(items[1])
+        if not outcomes then return end
+        tooltip:AddLine(" ")
+        tooltip:AddLine("Disenchants into")
+        for _, o in ipairs(outcomes) do tooltip:AddLine(ChanceText(o), 1, 1, 1) end
+        AddLearnedLine(tooltip, learnedFrom)
+        return
+    end
+    local list, unknown = Total(items)
+    if list[1] then
+        tooltip:AddLine(" ")
+        tooltip:AddDoubleLine(string.format("All %d may give", #items), "on average")
+        for _, t in ipairs(list) do
+            tooltip:AddDoubleLine(MaterialText(t), t[4] < 0.1 and "< 0.1" or string.format("%.1f", t[4]), 1, 1, 1, 1, 1, 1)
+        end
+    end
+    if unknown > 0 then
+        tooltip:AddLine(string.format("Not known for %d of them", unknown), 0.7, 0.7, 0.7)
+    end
+end
+
 -- every outcome with its chance and money, and the average
 function Disenchant.AddToTooltip(tooltip, itemID, auction)
     local outcomes, learnedFrom = Disenchant.Outcomes(itemID)
@@ -392,12 +476,9 @@ function Disenchant.AddToTooltip(tooltip, itemID, auction)
     tooltip:AddLine(" ")
     tooltip:AddLine("Disenchants into (lowest auction prices)")
     for _, o in ipairs(outcomes) do
-        local name = C_Item.GetItemInfo(o[1]) or ("item " .. o[1])
-        tooltip:AddDoubleLine(string.format("%s%% %s %s", math.floor(o[4] * 10 + 0.5) / 10, CountText(o), name), MoneyText(o, ns.Money), 1, 1, 1, 1, 1, 1)
+        tooltip:AddDoubleLine(ChanceText(o), MoneyText(o, ns.Money), 1, 1, 1, 1, 1, 1)
     end
-    if learnedFrom > 0 then
-        tooltip:AddLine(string.format("Corrected by %d |4disenchant:disenchants; of yours", learnedFrom), 0.7, 0.7, 0.7)
-    end
+    AddLearnedLine(tooltip, learnedFrom)
     local average, state = Average(outcomes)
     if not average then return end
     tooltip:AddDoubleLine("Average disenchant profit each", ProfitText(average - auction, ns.Money), 1, 1, 1, 1, 1, 1)
@@ -405,6 +486,13 @@ function Disenchant.AddToTooltip(tooltip, itemID, auction)
         tooltip:AddLine("Materials without a price count as nothing.", 0.7, 0.7, 0.7, true)
     end
 end
+
+-- have the materials' names ready for the tooltips
+local login = CreateFrame("Frame")
+login:RegisterEvent("PLAYER_LOGIN")
+login:SetScript("OnEvent", function()
+    for itemID in pairs(materials) do C_Item.RequestLoadItemDataByID(itemID) end
+end)
 
 -- the game searches only for items it has loaded, so have the materials ready
 ns.OnAuctionHouseLoaded(function()

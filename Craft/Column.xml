@@ -2,9 +2,19 @@
     <Frame name="AuctionMagicCraftCellTemplate" mixin="AuctionMagicCraftCellMixin" virtual="true">
         <Layers>
             <Layer level="ARTWORK">
-                <FontString parentKey="Text" inherits="GameFontHighlightSmall" justifyH="RIGHT" wordwrap="false">
+                <!-- one place per coin, so they line up from row to row -->
+                <FontString parentKey="Gold" inherits="GameFontHighlightSmall" justifyH="RIGHT" wordwrap="false">
                     <Anchors>
-                        <Anchor point="LEFT"/>
+                        <Anchor point="RIGHT" x="-66" y="0"/>
+                    </Anchors>
+                </FontString>
+                <FontString parentKey="Silver" inherits="GameFontHighlightSmall" justifyH="RIGHT" wordwrap="false">
+                    <Anchors>
+                        <Anchor point="RIGHT" x="-36" y="0"/>
+                    </Anchors>
+                </FontString>
+                <FontString parentKey="Copper" inherits="GameFontHighlightSmall" justifyH="RIGHT" wordwrap="false">
+                    <Anchors>
                         <Anchor point="RIGHT" x="-6" y="0"/>
                     </Anchors>
                 </FontString>

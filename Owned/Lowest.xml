@@ -5,9 +5,20 @@
                 <FontString parentKey="Text" inherits="GameFontHighlightSmall" justifyH="RIGHT" wordwrap="false">
                     <Anchors>
                         <Anchor point="LEFT"/>
+                        <Anchor point="RIGHT" x="-72" y="0"/>
+                    </Anchors>
+                </FontString>
+                <FontString parentKey="Change" inherits="GameFontHighlightSmall" justifyH="RIGHT" wordwrap="false" hidden="true">
+                    <Anchors>
                         <Anchor point="RIGHT" x="-6" y="0"/>
                     </Anchors>
                 </FontString>
+                <Texture parentKey="Arrow" file="Interface\AddOns\auction magic\Owned\Arrow.tga" hidden="true">
+                    <Size x="10" y="10"/>
+                    <Anchors>
+                        <Anchor point="RIGHT" x="-57" y="0"/>
+                    </Anchors>
+                </Texture>
             </Layer>
         </Layers>
     </Frame>

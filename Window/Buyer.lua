@@ -1,6 +1,6 @@
 -- Buying. The game allows one purchase per real click or key press, so buying
 -- first looks up every auction of the chosen items that costs less than it is
--- worth (ns.Worth), then each press buys the next one (most profit first,
+-- worth (ns.Worth), then each press buys the next one (highest return first,
 -- one item after the other). Items
 -- looked up a moment ago are not looked up again.
 --
@@ -346,15 +346,19 @@ end
 
 local ScanNext
 
--- Most profit first, but all auctions of one item in a row: each change of item
+-- Highest return on the price first, as listed, but all auctions of one item in a row: each change of item
 -- costs a search before the next press can buy.
 local function SortQueue()
     local best = {}
     for _, e in ipairs(Buyer.queue) do
-        best[e.keyID] = math.max(best[e.keyID] or 0, e.profit)
+        e.ratio = ns.Return(e.profit, e.price)
+        best[e.keyID] = math.max(best[e.keyID] or 0, e.ratio)
     end
     table.sort(Buyer.queue, function(a, b)
-        if a.keyID == b.keyID then return a.profit > b.profit end
+        if a.keyID == b.keyID then
+            if a.ratio ~= b.ratio then return a.ratio > b.ratio end
+            return a.profit > b.profit
+        end
         if best[a.keyID] ~= best[b.keyID] then return best[a.keyID] > best[b.keyID] end
         return a.keyID < b.keyID
     end)
