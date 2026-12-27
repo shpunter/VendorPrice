@@ -6,20 +6,14 @@ local _, ns = ...
 local Recipes = ns.Recipes
 
 local last, lastID        -- the tooltip that showed a recipe last, and which
-local waiting = false
-local loading = {}        -- items asked for once
+local LoadItem = ns.OncePerItem()
 
 -- a price came: draw the tooltip again, if it still shows that recipe
-local function Refresh()
-    if waiting or not last then return end
-    waiting = true
-    C_Timer.After(0.2, function()
-        waiting = false
-        if not (last:IsShown() and last.RefreshData and last.GetPrimaryTooltipData) then return end
-        local data = last:GetPrimaryTooltipData()
-        if data and data.id == lastID then last:RefreshData() end
-    end)
-end
+local Refresh = ns.Soon(0.2, function()
+    if not (last:IsShown() and last.RefreshData and last.GetPrimaryTooltipData) then return end
+    local data = last:GetPrimaryTooltipData()
+    if data and data.id == lastID then last:RefreshData() end
+end, function() return last end)
 hooksecurefunc(ns, "CraftPricesChanged", Refresh)
 
 local function AddFigures(tooltip, data)
@@ -31,10 +25,7 @@ local function AddFigures(tooltip, data)
     last, lastID = tooltip, itemID
     local made = C_Item.GetItemInfo(recipe.itemID)
     if not made then                          -- what it makes isn't loaded yet
-        if not loading[recipe.itemID] then
-            loading[recipe.itemID] = true
-            Item:CreateFromItemID(recipe.itemID):ContinueOnItemLoad(Refresh)
-        end
+        LoadItem(recipe.itemID, Refresh)
         return
     end
     Recipes.Want(recipe, true)

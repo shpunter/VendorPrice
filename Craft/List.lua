@@ -106,43 +106,29 @@ local function Paint(row, node)
 end
 
 -- once per frame at most
-local waiting = false
-local function Repaint()
-    if waiting or not scrollBox then return end
-    waiting = true
-    C_Timer.After(0, function()
-        waiting = false
-        if scrollBox:IsVisible() then scrollBox:ForEachFrame(function(row, node) Paint(row, node) end) end
-    end)
-end
+local Repaint = ns.Soon(0, function()
+    if scrollBox:IsVisible() then scrollBox:ForEachFrame(function(row, node) Paint(row, node) end) end
+end, function() return scrollBox end)
 ns.CraftPricesChanged = Repaint
 
 -- A list came up: note the prices it needs. What an item is, is only known once the
 -- game has loaded it.
-local loading = {}        -- items asked for once
-local pending = false
-local function ReadList()
-    if pending then return end
-    pending = true
-    C_Timer.After(0.1, function()
-        pending = false
-        if not (scrollBox:IsVisible() and scrollBox:HasDataProvider()) then return end
-        for _, node in scrollBox:GetDataProvider():Enumerate(nil, nil, TreeDataProviderConstants.IncludeCollapsed) do
-            local recipeID = RecipeID(node)
-            local recipe = recipeID and Recipes.Get(recipeID)
-            if recipe and not C_Item.GetItemInfo(recipe.itemID) then
-                if not loading[recipe.itemID] then
-                    loading[recipe.itemID] = true
-                    Item:CreateFromItemID(recipe.itemID):ContinueOnItemLoad(ReadList)
-                end
-            elseif recipe then
-                Recipes.Want(recipe)
-            end
+local LoadItem = ns.OncePerItem()
+local ReadList
+ReadList = ns.Soon(0.1, function()
+    if not (scrollBox:IsVisible() and scrollBox:HasDataProvider()) then return end
+    for _, node in scrollBox:GetDataProvider():Enumerate(nil, nil, TreeDataProviderConstants.IncludeCollapsed) do
+        local recipeID = RecipeID(node)
+        local recipe = recipeID and Recipes.Get(recipeID)
+        if recipe and not C_Item.GetItemInfo(recipe.itemID) then
+            LoadItem(recipe.itemID, ReadList)
+        elseif recipe then
+            Recipes.Want(recipe)
         end
-        Prices.LookUp()
-        Repaint()
-    end)
-end
+    end
+    Prices.LookUp()
+    Repaint()
+end)
 
 local function ShowTooltip(_, row, data)
     if not (scrollBox and marks[row] and data and data.recipeInfo) then return end

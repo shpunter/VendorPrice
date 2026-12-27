@@ -1,5 +1,5 @@
 -- Learns from your own disenchants what items really give: notes the item and what
--- was looted, for Disenchant.lua to correct its table with. Works anywhere, not
+-- was looted, for Outcomes.lua to correct the table with. Works anywhere, not
 -- only at the auction house. /amde lists what was learned.
 --
 -- The game doesn't say which item a Disenchant was cast on. The loot usually names
@@ -7,7 +7,7 @@
 
 local _, ns = ...
 
-local DISENCHANT = 13262  -- the spell
+local DISENCHANT = AuctionMagic_DISENCHANT_SPELL   -- from Cast.lua
 local LOOT_WAIT = 5       -- seconds from the cast to its loot
 local BAG_WAIT = 30       -- seconds from the loot to the item leaving the bags
 

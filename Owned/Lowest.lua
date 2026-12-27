@@ -12,12 +12,10 @@ local Looks, Buyer, Scan = ns.Looks, ns.Buyer, ns.Scan
 local COLUMN_TITLE = "Lowest"
 local COLUMN_WIDTH = 146
 local INTERVAL = 0.2      -- seconds between checks for something to look up
-local TIMEOUT = 5         -- seconds to wait for an answer
 local CANCEL_WAIT = 2     -- seconds without lookups after a cancel, so the next one isn't held up
 
 local lowest = {}         -- by Key: { time, price = copper, or nil if none is for sale, failed? }
 local cells = setmetatable({}, { __mode = "k" })
-local current = nil       -- the lookup under way: { key, itemKey, sent, retried? }
 local since = 0           -- prices from before this are looked up again
 local holdUntil = 0
 local todo = false        -- may there be something to look up?
@@ -93,13 +91,7 @@ local function Repaint()
 end
 
 ---------------------------------------------------------------------------
--- looking them up
-
-local function Send(lookup)
-    current = lookup
-    lookup.sent = GetTime()
-    C_AuctionHouse.SendSearchQuery(lookup.itemKey, Looks.SORTS, false)
-end
+-- looking them up (Lookup.lua)
 
 -- the next item whose price is missing or old
 local function NextLookup()
@@ -115,57 +107,18 @@ local function NextLookup()
     todo = loading
 end
 
-local function Step()
-    local now = GetTime()
-    if current and now - current.sent <= TIMEOUT then return end
-    if not (current or todo) or now < holdUntil then return end
-    if Buyer.state ~= "idle" or Buyer.inFlight or Scan.Running()
-        or not C_AuctionHouse.IsThrottledMessageSystemReady() then return end
-    if current then                          -- no answer: try once more
-        if not current.retried then
-            current.retried = true
-            return Send(current)
-        end
-        lowest[current.key] = { time = now, failed = true }
-        current = nil
-        Repaint()
-    end
-    local lookup = NextLookup()
-    if lookup then Send(lookup) end
-end
-
--- Results came, for this or for something else that searched. Only a lookup of ours
--- surely starts with the cheapest, so others count only if all results are there.
-local function Keep(key, full, count, priceAt)
-    local ours = current and current.key == key
-    if not (ours or full) then return end
-    local price
-    for i = 1, count do
-        local p = priceAt(i)
-        if p and (not price or p < price) then price = p end
-    end
-    lowest[key] = { time = ours and current.sent or GetTime(), price = price }
-    if ours then current = nil end
-    Repaint()
-end
-
-local function CommodityResults(itemID)
-    if not itemID then return end
-    Keep(itemID, C_AuctionHouse.HasFullCommoditySearchResults(itemID),
-        C_AuctionHouse.GetNumCommoditySearchResults(itemID), function(i)
-            local info = C_AuctionHouse.GetCommoditySearchResultInfo(itemID, i)
-            return info and info.unitPrice
-        end)
-end
-
-local function ItemResults(itemKey)
-    if not (itemKey and itemKey.itemID) then return end
-    Keep(Looks.KeyID(itemKey), C_AuctionHouse.HasFullItemSearchResults(itemKey),
-        C_AuctionHouse.GetNumItemSearchResults(itemKey), function(i)
-            local info = C_AuctionHouse.GetItemSearchResultInfo(itemKey, i)
-            return info and info.buyoutAmount    -- none if it only takes bids
-        end)
-end
+local lookup = ns.NewLookup({
+    prices = lowest,
+    HasMore = function() return todo end,
+    MayLookUp = function()
+        return GetTime() >= holdUntil
+            and Buyer.state == "idle" and not Buyer.inFlight and not Scan.Running()
+    end,
+    Next = NextLookup,
+    timeSent = true,
+    OnFound = Repaint,
+    OnFailed = Repaint,
+})
 
 -- the prices shown stay until the new ones come
 local function LookUpAgain()
@@ -173,10 +126,10 @@ local function LookUpAgain()
 end
 
 local HANDLERS = {
-    COMMODITY_SEARCH_RESULTS_UPDATED = CommodityResults,
-    COMMODITY_SEARCH_RESULTS_ADDED = CommodityResults,
-    ITEM_SEARCH_RESULTS_UPDATED = ItemResults,
-    ITEM_SEARCH_RESULTS_ADDED = ItemResults,
+    COMMODITY_SEARCH_RESULTS_UPDATED = lookup.CommodityResults,
+    COMMODITY_SEARCH_RESULTS_ADDED = lookup.CommodityResults,
+    ITEM_SEARCH_RESULTS_UPDATED = lookup.ItemResults,
+    ITEM_SEARCH_RESULTS_ADDED = lookup.ItemResults,
     OWNED_AUCTIONS_UPDATED = function() todo = true end,
     AUCTION_CANCELED = function()
         LookUpAgain()
@@ -184,7 +137,7 @@ local HANDLERS = {
     end,
     AUCTION_HOUSE_CLOSED = function()
         wipe(lowest)
-        current = nil
+        lookup.current = nil
     end,
 }
 
@@ -223,10 +176,10 @@ ns.OnAuctionHouseLoaded(function()
         elapsed = elapsed + passed
         if elapsed < INTERVAL then return end
         elapsed = 0
-        Step()
+        lookup.Step()
     end)
     frame:SetScript("OnShow", LookUpAgain)
-    frame:SetScript("OnHide", function() current = nil end)
+    frame:SetScript("OnHide", function() lookup.current = nil end)
     frame:SetScript("OnEvent", function(_, event, ...) HANDLERS[event](...) end)
     for event in pairs(HANDLERS) do frame:RegisterEvent(event) end
     if frame:IsVisible() then LookUpAgain() end

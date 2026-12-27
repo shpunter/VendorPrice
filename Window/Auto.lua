@@ -86,7 +86,7 @@ function Auto.Refresh(row)
     Auto.queue[#Auto.queue + 1] = { id = row.keyID, itemKey = row.result.itemKey, refresh = true }
 end
 
--- look up what a disenchanting material sells for (Disenchant.lua)
+-- look up what a disenchanting material sells for (Disenchant\Prices.lua)
 function Auto.LookUpMaterial(itemID)
     local itemKey = C_AuctionHouse.MakeItemKey(itemID)
     local id = Looks.KeyID(itemKey)
