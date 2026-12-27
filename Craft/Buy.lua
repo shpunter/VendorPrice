@@ -204,15 +204,9 @@ local function Paint()
 end
 
 -- once per frame at most
-local waiting = false
-local function Repaint()
-    if waiting or not button then return end
-    waiting = true
-    C_Timer.After(0, function()
-        waiting = false
-        if form:IsVisible() then Paint() end
-    end)
-end
+local Repaint = ns.Soon(0, function()
+    if form:IsVisible() then Paint() end
+end, function() return button end)
 
 -- another recipe came up: the button is for that one now
 local function Shown()

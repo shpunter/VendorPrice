@@ -9,22 +9,16 @@ local COLUMN_TITLE = "Craft profit"
 local COLUMN_WIDTH = 106
 
 local cells = setmetatable({}, { __mode = "k" })
-local loading = {}        -- items asked for once
+local LoadItem = ns.OncePerItem()
 
 ---------------------------------------------------------------------------
 -- keeping it up to date
 
-local waiting = false
-local function Repaint()
-    if waiting then return end
-    waiting = true
-    C_Timer.After(0.1, function()
-        waiting = false
-        for cell in pairs(cells) do
-            if cell:IsVisible() then cell:Paint() end
-        end
-    end)
-end
+local Repaint = ns.Soon(0.1, function()
+    for cell in pairs(cells) do
+        if cell:IsVisible() then cell:Paint() end
+    end
+end)
 hooksecurefunc(ns, "CraftPricesChanged", Repaint)
 
 ---------------------------------------------------------------------------
@@ -73,12 +67,7 @@ function AuctionMagicCraftCellMixin:Populate(rowData)
     local itemKey = rowData and rowData.itemKey
     self.recipe = itemKey and itemKey.itemID and Recipes.Taught(itemKey.itemID) or nil
     local made = self.recipe and self.recipe.itemID
-    if made and not C_Item.GetItemInfo(made) then
-        if not loading[made] then
-            loading[made] = true
-            Item:CreateFromItemID(made):ContinueOnItemLoad(Repaint)
-        end
-    end
+    if made and not C_Item.GetItemInfo(made) then LoadItem(made, Repaint) end
     self:Paint()
 end
 

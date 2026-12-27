@@ -16,13 +16,12 @@ local KEPT = 0.95         -- what the auction house's cut leaves of the price
 local RENEW = 90          -- seconds until a price is looked up again
 local TTL = 180           -- seconds a price may be used
 local INTERVAL = 0.2      -- seconds between checks for something to look up
-local TIMEOUT = 5         -- seconds to wait for an answer
+local TIMEOUT = 5         -- seconds to wait for the answer to a post, and to try again after a failed lookup
 local HOLD = 3            -- seconds other lookups wait, so that a press gets through
 local REFUSED = 30        -- seconds an item is left out after the game refused it
 
 local prices = {}         -- by key: { time, price = copper, or nil if none is for sale, failed? }
 local wanted = {}         -- by key: the item key to look up
-local current = nil       -- the lookup under way: { key, itemKey, sent, retried? }
 local sent = {}           -- by item GUID: when it was put up; it leaves the bag a moment later
 local refused = {}        -- by key: when
 local posting = nil       -- what was put up last: { time, key, text }, until the game answers
@@ -35,7 +34,7 @@ local function Recent(time, seconds)
 end
 
 ---------------------------------------------------------------------------
--- looking up prices
+-- looking up prices (Lookup.lua)
 
 -- not while buying or scanning, nor while an item is open to buy
 local function MayLookUp()
@@ -48,40 +47,26 @@ local function MayLookUp()
     return true
 end
 
-local function Send(lookup)
-    current = lookup
-    lookup.sent = GetTime()
-    C_AuctionHouse.SendSearchQuery(lookup.itemKey, Looks.SORTS, false)
-end
-
--- sends the next lookup, if there is one and it may be sent now; returns whether it did
-local function Step()
-    if current and Recent(current.sent, TIMEOUT) then return false end
-    if not (current or next(wanted)) or not MayLookUp()
-        or not C_AuctionHouse.IsThrottledMessageSystemReady() then return false end
-    if current then                          -- no answer: try once more
-        if not current.retried then
-            current.retried = true
-            Send(current)
-            return true
+local lookup = ns.NewLookup({
+    prices = prices,
+    HasMore = function() return next(wanted) ~= nil end,
+    MayLookUp = MayLookUp,
+    Next = function()
+        for key, itemKey in pairs(wanted) do
+            if C_AuctionHouse.GetItemKeyInfo(itemKey) then   -- else the game is still loading it
+                wanted[key] = nil
+                return { key = key, itemKey = itemKey }
+            end
         end
-        prices[current.key] = { time = GetTime(), failed = true }
-        current = nil
-    end
-    for key, itemKey in pairs(wanted) do
-        if C_AuctionHouse.GetItemKeyInfo(itemKey) then   -- else the game is still loading it
-            wanted[key] = nil
-            Send({ key = key, itemKey = itemKey })
-            return true
-        end
-    end
-    return false
-end
+    end,
+    skipZero = true,      -- a price of 0 is none to go by
+    OnFound = function(key) wanted[key] = nil end,
+})
 
 -- The background lookups (Auto.lua) ask before each one. True: they wait, until the
 -- auction house is ready again, or for the end of the hold.
 function Posting.TakeTurn()
-    if Step() then return true end
+    if lookup.Step() then return true end
     local left = holdUntil - GetTime()
     if left <= 0 or not atAuctionHouse then return false end
     if not resuming then
@@ -94,21 +79,6 @@ function Posting.TakeTurn()
     return true
 end
 
--- Results came, for this or for something else that searched. Only a lookup of ours
--- surely starts with the cheapest, so others count only if all results are there.
-local function Keep(key, full, count, priceAt)
-    local ours = current and current.key == key
-    if not (ours or full) then return end
-    local price
-    for i = 1, count do
-        local p = priceAt(i)
-        if p and p > 0 and (not price or p < price) then price = p end
-    end
-    prices[key] = { time = GetTime(), price = price }
-    wanted[key] = nil
-    if ours then current = nil end
-end
-
 ---------------------------------------------------------------------------
 -- what can be put up
 
@@ -117,7 +87,7 @@ local function Judge(entry)
     local found = prices[entry.key]
     if not found or found.failed or not Recent(found.time, RENEW) then
         if not (found and found.failed and Recent(found.time, TIMEOUT))
-            and not (current and current.key == entry.key) then
+            and not (lookup.current and lookup.current.key == entry.key) then
             wanted[entry.key] = entry.itemKey
         end
     end
@@ -259,7 +229,7 @@ local HANDLERS = {
         wipe(wanted)
         wipe(sent)
         wipe(refused)
-        current, posting, unconfirmed = nil, nil, nil
+        lookup.current, posting, unconfirmed = nil, nil, nil
     end,
     AUCTION_HOUSE_AUCTION_CREATED = function()
         if posting then ns.Print(posting.text) end
@@ -267,22 +237,8 @@ local HANDLERS = {
     end,
     AUCTION_HOUSE_POST_ERROR = Refused,
     AUCTION_HOUSE_SHOW_ERROR = Refused,
-    COMMODITY_SEARCH_RESULTS_UPDATED = function(itemID)
-        if not itemID then return end
-        Keep(itemID, C_AuctionHouse.HasFullCommoditySearchResults(itemID),
-            C_AuctionHouse.GetNumCommoditySearchResults(itemID), function(i)
-                local info = C_AuctionHouse.GetCommoditySearchResultInfo(itemID, i)
-                return info and info.unitPrice
-            end)
-    end,
-    ITEM_SEARCH_RESULTS_UPDATED = function(itemKey)
-        if not (itemKey and itemKey.itemID) then return end
-        Keep(Looks.KeyID(itemKey), C_AuctionHouse.HasFullItemSearchResults(itemKey),
-            C_AuctionHouse.GetNumItemSearchResults(itemKey), function(i)
-                local info = C_AuctionHouse.GetItemSearchResultInfo(itemKey, i)
-                return info and info.buyoutAmount    -- none if it only takes bids
-            end)
-    end,
+    COMMODITY_SEARCH_RESULTS_UPDATED = lookup.CommodityResults,
+    ITEM_SEARCH_RESULTS_UPDATED = lookup.ItemResults,
 }
 
 local frame = CreateFrame("Frame")
@@ -293,7 +249,7 @@ frame:SetScript("OnUpdate", function(_, passed)
     elapsed = elapsed + passed
     if elapsed < INTERVAL then return end
     elapsed = 0
-    if atAuctionHouse then Step() end
+    if atAuctionHouse then lookup.Step() end
 end)
 
 -- The game may ask whether you are sure. Its question confirms only what its own Sell

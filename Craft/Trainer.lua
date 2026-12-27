@@ -43,7 +43,7 @@ end
 -- the lines
 
 local Repaint
-local loading = {}        -- items asked for once
+local LoadItem = ns.OncePerItem()
 
 local function Paint(row, node)
     local index = node:GetData().skillIndex
@@ -52,9 +52,8 @@ local function Paint(row, node)
     if recipe then
         if C_Item.GetItemInfo(recipe.itemID) then
             Recipes.Want(recipe)          -- its prices, on your next visit to the auction house
-        elseif not loading[recipe.itemID] then
-            loading[recipe.itemID] = true
-            Item:CreateFromItemID(recipe.itemID):ContinueOnItemLoad(Repaint)
+        else
+            LoadItem(recipe.itemID, Repaint)
         end
     end
     local f = Recipes.Figures(recipe)
@@ -75,17 +74,11 @@ local function ShownInTooltip()
 end
 
 -- once per frame at most
-local waiting = false
-function Repaint()
-    if waiting or not scrollBox then return end
-    waiting = true
-    C_Timer.After(0, function()
-        waiting = false
-        if not scrollBox:IsVisible() then return end
-        scrollBox:ForEachFrame(Paint)
-        if ShownInTooltip() then GameTooltip:RefreshData() end
-    end)
-end
+Repaint = ns.Soon(0, function()
+    if not scrollBox:IsVisible() then return end
+    scrollBox:ForEachFrame(Paint)
+    if ShownInTooltip() then GameTooltip:RefreshData() end
+end, function() return scrollBox end)
 hooksecurefunc(ns, "CraftPricesChanged", Repaint)
 
 ---------------------------------------------------------------------------

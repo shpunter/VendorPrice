@@ -73,3 +73,30 @@ function ns.OnAuctionHouseLoaded(fn)
         EventUtil.ContinueOnAddOnLoaded("Blizzard_AuctionHouseUI", fn)
     end
 end
+
+-- Returns a function that has `fn` run once, `seconds` from now (0: next frame),
+-- however often it is called until then. `ready`, if given, is asked at each call: if
+-- it says no, nothing is planned. What must hold when `fn` runs, `fn` checks itself.
+function ns.Soon(seconds, fn, ready)
+    local waiting = false
+    return function()
+        if waiting or (ready and not ready()) then return end
+        waiting = true
+        C_Timer.After(seconds, function()
+            waiting = false
+            fn()
+        end)
+    end
+end
+
+-- Returns a function (itemID, fn) that has the game load an item's data and then runs
+-- fn, once per item: later calls for the same item do nothing. Each file makes its
+-- own, so that one file's fn doesn't keep another's from running.
+function ns.OncePerItem()
+    local asked = {}
+    return function(itemID, fn)
+        if asked[itemID] then return end
+        asked[itemID] = true
+        Item:CreateFromItemID(itemID):ContinueOnItemLoad(fn)
+    end
+end

@@ -15,7 +15,7 @@ local form, overlay, area
 local prices = {}              -- by reagent slot: { cost, each = prices, note, narrow = font strings }
 local lines = {}               -- { chance, left = font strings, price }
 local figures                  -- those on screen
-local loading = {}             -- items asked for once
+local LoadItem = ns.OncePerItem()
 
 local function Money(copper) return ns.Money(math.floor(copper + 0.5)) end
 local function Gray(text) return "|cff808080" .. text .. "|r" end
@@ -239,25 +239,16 @@ local function Paint()
 end
 
 -- once per frame at most, when the game is done laying the recipe out
-local waiting = false
-local function Repaint()
-    if waiting or not form then return end
-    waiting = true
-    C_Timer.After(0, function()
-        waiting = false
-        if form:IsVisible() then Paint() end
-    end)
-end
+local Repaint = ns.Soon(0, function()
+    if form:IsVisible() then Paint() end
+end, function() return form end)
 
 -- a recipe came up: have its prices looked up, also if it can't be disenchanted
 local function Shown()
     local info = form:GetRecipeInfo()
     if info then
         local recipe = Recipes.Get(info.recipeID)
-        if recipe and not C_Item.GetItemInfo(recipe.itemID) and not loading[recipe.itemID] then
-            loading[recipe.itemID] = true
-            Item:CreateFromItemID(recipe.itemID):ContinueOnItemLoad(Shown)
-        end
+        if recipe and not C_Item.GetItemInfo(recipe.itemID) then LoadItem(recipe.itemID, Shown) end
         for _, slot in ipairs(form:GetSlotsByReagentType(Enum.CraftingReagentType.Basic) or {}) do
             local schematic = slot:GetReagentSlotSchematic()
             local reagent = schematic and schematic.reagents[1]
@@ -265,10 +256,7 @@ local function Shown()
         end
         Recipes.Want(recipe, true)
         for _, o in ipairs(recipe and Disenchant.Outcomes(recipe.itemID) or {}) do
-            if not C_Item.GetItemInfo(o[1]) and not loading[o[1]] then      -- for its name
-                loading[o[1]] = true
-                Item:CreateFromItemID(o[1]):ContinueOnItemLoad(Repaint)
-            end
+            if not C_Item.GetItemInfo(o[1]) then LoadItem(o[1], Repaint) end   -- for its name
         end
     end
     Repaint()

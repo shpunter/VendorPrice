@@ -1,6 +1,6 @@
 -- What crafting an item to disenchant it costs and brings: its reagents at the
 -- prices in Prices.lua, against what its materials sell for on average, after the
--- auction house's cut (Disenchant.lua).
+-- auction house's cut (Disenchant\Prices.lua).
 
 local _, ns = ...
 local Prices, Disenchant = ns.Prices, ns.Disenchant
