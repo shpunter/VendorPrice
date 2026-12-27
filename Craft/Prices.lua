@@ -70,6 +70,20 @@ function Prices.Cost(itemID, n)
     return cost + left * dearest, "short"
 end
 
+-- How to get n of an item, the cheapest first: how many at auction, what those cost,
+-- how many at a merchant, and how many nobody was seen to sell.
+function Prices.Plan(itemID, n)
+    local entry, merchant = Saved()[itemID], MerchantPrice(itemID)
+    local units, cost = 0, 0
+    for _, tier in ipairs(entry and entry.tiers or {}) do
+        if units >= n or (merchant and merchant <= tier[2]) then break end
+        local take = math.min(n - units, tier[1])
+        units, cost = units + take, cost + take * tier[2]
+    end
+    local left = n - units
+    return units, cost, merchant and left or 0, merchant and 0 or left
+end
+
 -- when it was looked up; nil if never, or if it doesn't matter (a merchant has it)
 function Prices.Time(itemID)
     local entry = Saved()[itemID]
@@ -124,6 +138,14 @@ function Prices.Want(itemID, once)
         Ask(itemID, entry, true)
         ns.Auto.Kick()
     end
+end
+
+-- some of this item was just bought: look its price up again, however recent
+function Prices.Renew(itemID)
+    if not (Saved()[itemID] and AtAuctionHouse()) then return end
+    asked[itemID] = GetTime()
+    ns.Auto.LookUpLater(itemID, true)
+    ns.Auto.Kick()
 end
 
 local function Keep(itemID, found, low)

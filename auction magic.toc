@@ -30,6 +30,7 @@ Craft\Recipes.lua
 Craft\List.lua
 Craft\Trainer.lua
 Craft\Form.lua
+Craft\Buy.lua
 Craft\Tooltip.lua
 Craft\Column.lua
 Craft\Column.xml

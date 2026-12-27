@@ -47,6 +47,7 @@ end
 local function PurchaseText(entry)
     local what = entry.name or ("item:" .. entry.itemID)
     if entry.quantity and entry.quantity > 1 then what = what .. " x" .. entry.quantity end
+    if entry.recipeID then return string.format("%s, cost %s", what, ns.Money(entry.price)) end
     return string.format("%s, cost %s, %s %s", what, ns.Money(entry.price), ns.ProfitName():lower(), ns.Money(entry.profit))
 end
 
@@ -94,7 +95,7 @@ local function UpdateScanButton()
     local running = Scan.Running()
     scan:SetText(running and "Stop" or cat and Scan.IsCurrent(cat) and "Rescan" or "Scan")
     scan:SetEnabled(running or cat ~= nil)
-    scan.disableTooltipTitle = why       -- KeyNav says this too
+    scan.disableTooltipTitle = why       -- KeyboardNavigator says this too
 end
 
 function ns.UpdateStatus()
@@ -489,7 +490,7 @@ local function Build()
     ListenToAuctionHouse(window)
     ns.SetUpKeys(house)
 
-    -- what KeyNav needs to work this window from the keyboard
+    -- what KeyboardNavigator needs to work this window from the keyboard
     window.Buttons = { ui.sortButtons.vendor, ui.sortButtons.disenchant, ui.scanButton, ui.buyButton }
     -- it expects a title and a scan button with each list; ours are two of those above
     window.Windows = { {

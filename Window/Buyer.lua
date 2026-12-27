@@ -8,6 +8,9 @@
 -- price, which the game only accepts during a real press, and one to confirm,
 -- which it accepts any time. So the press asks for the price, and the purchase is
 -- confirmed as soon as a price comes that is no higher than the one shown.
+--
+-- The reagents of a recipe (Craft\Buy.lua) are bought the same way, but whatever they
+-- are worth. Their purchases have a `recipeID`.
 
 local _, ns = ...
 local Looks, ui = ns.Looks, ns.ui
@@ -244,9 +247,11 @@ end
 
 -- a confirmed commodity purchase went through (or failed): go on
 local function Landed()
+    local entry = Buyer.flightEntry
     Buyer.inFlight, Buyer.flightEntry = false, nil
     Prepare()
     ns.UpdateBuyButton()
+    if entry and entry.recipeID then ns.Prices.Renew(entry.itemID) end
 end
 
 -- take what was just bought out of its lookup, so the row stays true
@@ -275,13 +280,16 @@ local function ForgetBought(entry)
 end
 
 local function AfterPurchase(bought)
+    local reagent = Buyer.queue[1] and Buyer.queue[1].recipeID
     if bought then
         ForgetBought(Buyer.queue[1])
         Buyer.boughtAt = GetTime()
     end
     table.remove(Buyer.queue, 1)
     if #Buyer.queue == 0 then
-        if bought then ns.Print("bought everything on the list.") end
+        if bought then
+            ns.Print(reagent and "done buying reagents; they are in your mailbox." or "bought everything on the list.")
+        end
         Buyer.state = "idle"
         ns.UpdateBuyButton()
     else
@@ -301,6 +309,7 @@ function SkipUnpriced()
     if entry then
         Looks.Drop(entry.keyID)
         ns.ItemChanged(entry.keyID)
+        if entry.recipeID then ns.Prices.Renew(entry.itemID) end
     end
     AfterPurchase()
 end
@@ -513,6 +522,20 @@ function Buyer.StartAll()
     Buyer.Start(ui.rows, nil, true)
 end
 
+-- Buys these commodities whatever they are worth; the press that calls this already
+-- buys the first. Each: { itemKey, itemID, name, quantity, price, recipeID }.
+function Buyer.StartReagents(list)
+    Buyer.Reset()
+    ns.Scan.Stop()
+    for _, entry in ipairs(list) do
+        entry.commodity, entry.keyID = true, Looks.KeyID(entry.itemKey)
+        entry.worth, entry.profit = 0, 0
+        Buyer.queue[#Buyer.queue + 1] = entry
+    end
+    EnterReady()
+    if Buyer.state == "ready" and not Buyer.Waiting() then Buyer.Next() end
+end
+
 -- pay for the commodity at the price the server gave (entry.price)
 local function Confirm(entry)
     C_AuctionHouse.ConfirmCommoditiesPurchase(entry.itemID, entry.quantity)
@@ -522,6 +545,7 @@ local function Confirm(entry)
             entry.name or "the item", entry.quantity, entry.wanted))
     end
     Spend(entry.price)
+    if entry.recipeID then ns.ReagentBought(entry) end
     -- the next commodity waits until this one has gone through
     Buyer.token = Buyer.token + 1
     Buyer.inFlight, Buyer.flightEntry = true, entry
@@ -537,6 +561,8 @@ end
 function Buyer.Next()
     local before = Buyer.queue[1]
     if not before then return Buyer.Reset() end
+    -- a press meant for the old price must not pay the higher one
+    if before.raisedAt and GetTime() - before.raisedAt < 1 then return end
     -- money, or the limit, may have changed since the purchase got ready
     local fits, cut = FitToMoney()
     if not fits then
@@ -602,7 +628,8 @@ function Buyer.OnCommodityPrice(totalPrice)
     local entry = Buyer.queue[1]
     if Buyer.state ~= "pricing" or not (entry and entry.commodity) then return end
     Buyer.token = Buyer.token + 1             -- answered: no timeout
-    if not totalPrice or not Looks.Pays(totalPrice / entry.quantity, entry.worth) then
+    if not totalPrice then return SkipUnpriced() end
+    if not entry.recipeID and not Looks.Pays(totalPrice / entry.quantity, entry.worth) then
         -- price went up since we looked: skip it, and forget the stale lookup
         C_AuctionHouse.CancelCommoditiesPurchase()
         Looks.Drop(entry.keyID)
@@ -613,6 +640,7 @@ function Buyer.OnCommodityPrice(totalPrice)
     end
     local shown = entry.price
     entry.price = totalPrice
+    if entry.recipeID and totalPrice > shown then entry.raisedAt = GetTime() end
     entry.profit = entry.worth * entry.quantity - totalPrice
     local money = Buyer.Money()
     if totalPrice > money then
@@ -628,8 +656,13 @@ function Buyer.OnCommodityPrice(totalPrice)
     end
     Buyer.state = "confirm"
     if totalPrice <= shown then return Confirm(entry) end
-    ns.Print(string.format("%s went up to %s, still a profit of %s. Press again to buy.",
-        entry.name or "the item", ns.Money(totalPrice), ns.Money(entry.profit)))
+    if entry.recipeID then
+        ns.Print(string.format("%d %s cost %s now, not %s. Press again to buy, Ctrl+Backspace or right-click stops.",
+            entry.quantity, entry.name, ns.Money(totalPrice), ns.Money(shown)))
+    else
+        ns.Print(string.format("%s went up to %s, still a profit of %s. Press again to buy.",
+            entry.name or "the item", ns.Money(totalPrice), ns.Money(entry.profit)))
+    end
     ns.UpdateBuyButton()
 end
 
@@ -643,6 +676,7 @@ function Buyer.OnPurchaseFailed()
     -- nothing was paid; its lookup no longer says what is there
     Buyer.visitSpent = math.max(0, Buyer.visitSpent - entry.price)
     Buyer.spent = math.max(0, Buyer.spent - entry.price)
+    if entry.recipeID then ns.ReagentFailed(entry) end
     Looks.Drop(entry.keyID)
     ns.ItemChanged(entry.keyID)
     ns.Warn(string.format("buying %s failed; nothing was paid.", entry.name or "the item"))

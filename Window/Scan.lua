@@ -203,7 +203,7 @@ function Scan.Stop()
 end
 
 -- A category was picked: scan it, and no longer the one before. A moment later,
--- as whatever picked it may also search there itself (KeyNav does), which would
+-- as whatever picked it may also search there itself (KeyboardNavigator does), which would
 -- stop the scan.
 local picks = 0           -- changes on every pick, so stale timers do nothing
 function Scan.Picked()

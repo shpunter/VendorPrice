@@ -67,7 +67,7 @@ function ns.BuildList(window)
     local view = CreateScrollBoxListLinearView()
     view:SetElementInitializer("AuctionMagicResultRowTemplate", ns.InitRow)
     ScrollUtil.InitScrollBoxListWithScrollBar(scrollBox, bar, view)
-    list.ScrollBox = scrollBox           -- KeyNav moves through the list by this
+    list.ScrollBox = scrollBox           -- KeyboardNavigator moves through the list by this
 
     list.Empty = list:CreateFontString(nil, "OVERLAY", "GameFontDisable")
     list.Empty:SetPoint("TOP", 0, -HEADING_HEIGHT - HEADER_HEIGHT - 20)
