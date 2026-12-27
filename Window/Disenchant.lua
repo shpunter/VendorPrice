@@ -182,7 +182,7 @@ function Disenchant.Can(item)
     return true, quality, class, level
 end
 
--- Global for Bag and KeyNav, which offer such items for disenchanting.
+-- Global for Bag and KeyboardNavigator, which offer such items for disenchanting.
 function AuctionMagic_CanDisenchant(item)
     return (Disenchant.Can(item))
 end
