@@ -7,7 +7,7 @@ local _, ns = ...
 local Recipes = ns.Recipes
 
 local RIGHT, TOP = 6, 23             -- place of the figures, below the price
-local NEEDS, NEEDS_SHORT = 240, 165  -- width of "Requires: ...": the game's, beside figures
+local NEEDS, NEEDS_SHORT = 240, 154  -- width of "Requires: ...": the game's, beside figures
 
 local scrollBox
 local outlined = setmetatable({}, { __mode = "k" })
@@ -61,7 +61,7 @@ local function Paint(row, node)
     row.subText:SetWidth(f and NEEDS_SHORT or NEEDS)
     if mark and not outlined[mark] then   -- easier to read on the golden lines
         outlined[mark] = true
-        for _, text in ipairs({ mark.spend, mark.profit }) do
+        for _, text in ipairs(mark.texts) do
             local font, size = text:GetFont()
             text:SetFont(font, size, "OUTLINE")
         end

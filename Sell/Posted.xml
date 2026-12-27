@@ -1,0 +1,50 @@
+<Ui xmlns="http://www.blizzard.com/wow/ui/">
+    <!-- one row of the lists of items put up for auction and of items bought: icon, name, price for one, lowest price now, price for all, when -->
+    <Button name="AuctionMagicPostedRowTemplate" virtual="true">
+        <Size y="22"/>
+        <Layers>
+            <Layer level="ARTWORK">
+                <Texture parentKey="Icon">
+                    <Size x="18" y="18"/>
+                    <Anchors>
+                        <Anchor point="LEFT" x="4" y="0"/>
+                    </Anchors>
+                </Texture>
+                <FontString parentKey="Time" inherits="GameFontHighlightSmall" justifyH="RIGHT">
+                    <Size x="110" y="22"/>
+                    <Anchors>
+                        <Anchor point="RIGHT" x="-4" y="0"/>
+                    </Anchors>
+                </FontString>
+                <FontString parentKey="Total" inherits="GameFontHighlightSmall" justifyH="RIGHT">
+                    <Size x="100" y="22"/>
+                    <Anchors>
+                        <Anchor point="RIGHT" relativeKey="$parent.Time" relativePoint="LEFT" x="-6" y="0"/>
+                    </Anchors>
+                </FontString>
+                <FontString parentKey="Price" inherits="GameFontHighlightSmall" justifyH="RIGHT">
+                    <Size x="100" y="22"/>
+                    <Anchors>
+                        <Anchor point="RIGHT" relativeKey="$parent.Total" relativePoint="LEFT" x="-6" y="0"/>
+                    </Anchors>
+                </FontString>
+                <FontString parentKey="Name" inherits="GameFontHighlightSmall" justifyH="LEFT" wordwrap="false">
+                    <Anchors>
+                        <Anchor point="LEFT" relativeKey="$parent.Icon" relativePoint="RIGHT" x="6" y="0"/>
+                        <Anchor point="RIGHT" relativeKey="$parent.Price" relativePoint="LEFT" x="-6" y="0"/>
+                    </Anchors>
+                </FontString>
+            </Layer>
+        </Layers>
+        <Frames>
+            <!-- only in the list of items put up; Posted.lua then moves the price to its left -->
+            <Frame parentKey="Lowest" inherits="AuctionMagicLowestCellTemplate" hidden="true">
+                <Size x="146" y="22"/>
+                <Anchors>
+                    <Anchor point="RIGHT" relativeKey="$parent.Total" relativePoint="LEFT" x="-6" y="0"/>
+                </Anchors>
+            </Frame>
+        </Frames>
+        <HighlightTexture file="Interface\QuestFrame\UI-QuestTitleHighlight" alphaMode="ADD"/>
+    </Button>
+</Ui>

@@ -2,7 +2,7 @@
 -- takes no more from an addon. The Bag addon's "Auction all" button uses this.
 --
 -- The price is the lowest one at the auction house now, yours included, as in the
--- game's own Sell tab; the duration is the one last chosen there. Not put up: what
+-- game's own Sell tab; the duration is always 2 hours. Not put up: what
 -- nobody else sells, as there is no price to go by, and what a vendor pays at least
 -- as much for as is left after the auction house's cut.
 
@@ -12,6 +12,7 @@ local Looks, Buyer, Scan = ns.Looks, ns.Buyer, ns.Scan
 local Posting = {}
 ns.Posting = Posting
 
+local DURATION = 1        -- the game's number for its shortest duration, 2 hours
 local KEPT = 0.95         -- what the auction house's cut leaves of the price
 local RENEW = 90          -- seconds until a price is looked up again
 local TTL = 180           -- seconds a price may be used
@@ -46,6 +47,7 @@ local function MayLookUp()
     end
     return true
 end
+Posting.MayLookUp = MayLookUp
 
 local lookup = ns.NewLookup({
     prices = prices,
@@ -62,6 +64,11 @@ local lookup = ns.NewLookup({
     skipZero = true,      -- a price of 0 is none to go by
     OnFound = function(key) wanted[key] = nil end,
 })
+
+-- is something being put up, or likely to be in a moment?
+function Posting.Busy()
+    return GetTime() < holdUntil or (posting ~= nil and Recent(posting.time, TIMEOUT))
+end
 
 -- The background lookups (Auto.lua) ask before each one. True: they wait, until the
 -- auction house is ready again, or for the end of the hold.
@@ -157,12 +164,11 @@ local function PutUp(entry)
         refused[entry.key] = GetTime()
         return "The game doesn't let you auction " .. entry.link .. " now."
     end
-    local duration = tonumber(GetCVar("auctionHouseDurationDropdown")) or 2
     local deposit
     if entry.commodity then
-        deposit = C_AuctionHouse.CalculateCommodityDeposit(entry.itemKey.itemID, duration, amount)
+        deposit = C_AuctionHouse.CalculateCommodityDeposit(entry.itemKey.itemID, DURATION, amount)
     else
-        deposit = C_AuctionHouse.CalculateItemDeposit(entry.location, duration, amount)
+        deposit = C_AuctionHouse.CalculateItemDeposit(entry.location, DURATION, amount)
     end
     if (deposit or 0) > GetMoney() then return "You can't afford the deposit." end
 
@@ -176,11 +182,11 @@ local function PutUp(entry)
     end
     local asks
     if entry.commodity then
-        asks = C_AuctionHouse.PostCommodity(entry.location, duration, amount, entry.price)
+        asks = C_AuctionHouse.PostCommodity(entry.location, DURATION, amount, entry.price)
     else
-        asks = C_AuctionHouse.PostItem(entry.location, duration, amount, nil, entry.price)
+        asks = C_AuctionHouse.PostItem(entry.location, DURATION, amount, nil, entry.price)
     end
-    unconfirmed = asks and { entry.commodity, entry.location, duration, amount, entry.price } or nil
+    unconfirmed = asks and { entry.commodity, entry.location, DURATION, amount, entry.price } or nil
 end
 
 -- Puts up the next item of these slots; call it from a click or key press only.

@@ -1,6 +1,6 @@
 -- Looks up the lowest price of one item after the other at the auction house, for the
--- Lowest column (Owned\Lowest.lua) and for posting (Sell\Post.lua). Both can be at it
--- at once, so each makes a lookup of its own, with its own prices.
+-- Lowest column (Owned\Lowest.lua), for posting (Sell\Post.lua) and for the list of what
+-- you put up (Sell\PostedPrices.lua). They can be at it at once, so each makes a lookup of its own, with its own prices.
 
 local _, ns = ...
 -- from the files loaded before this one

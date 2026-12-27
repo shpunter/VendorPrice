@@ -24,6 +24,8 @@ ns.ui = {
     profitBoxes = {},   -- least profit: gold, silver, copper
     scanButton = nil,
     buyButton = nil,
+    postedButton = nil,
+    toggleButton = nil, -- on the auction house itself
     title = nil,
     list = nil,
 

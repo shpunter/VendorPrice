@@ -69,19 +69,26 @@ function AuctionMagicLowestCellMixin:ShowChange(change)
     end
 end
 
-function AuctionMagicLowestCellMixin:Paint()
+-- `found`: what the lookup noted, or nil while there is no answer; `own`: your price for
+-- one, or nil. The list of what you put up (Sell\Posted.lua) uses this too.
+function AuctionMagicLowestCellMixin:ShowPrice(found, own)
     self:ShowChange(nil)
-    local auction = self.auction
-    if not auction then return self.Text:SetText("") end
-    local key = Key(auction.itemKey)
-    local found = key and lowest[key]
     if not found then return self.Text:SetText("|cff808080...|r") end
     if not found.price then
         return self.Text:SetText(found.failed and "|cff808080?|r" or "|cff808080-|r")
     end
     self.Text:SetText(ns.Money(found.price))
-    local own = OwnPrice(auction)
     self:ShowChange(own and found.price - own)
+end
+
+function AuctionMagicLowestCellMixin:Paint()
+    local auction = self.auction
+    if not auction then
+        self:ShowChange(nil)
+        return self.Text:SetText("")
+    end
+    local key = Key(auction.itemKey)
+    self:ShowPrice(key and lowest[key], OwnPrice(auction))
 end
 
 local function Repaint()

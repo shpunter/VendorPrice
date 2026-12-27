@@ -1,6 +1,8 @@
 -- The window docked to the right of the auction house: buttons on top, the list
 -- under them (List.lua). A category picked in the auction house is scanned by
 -- itself, "Scan" does it again, "Buy all" buys the cheap auctions listed, one per click.
+-- It is closed whenever the auction house opens; the "Auction Magic" button on the
+-- auction house, or Ctrl+Enter, opens it.
 
 local _, ns = ...
 local Looks, Buyer, Auto, Scan, ui = ns.Looks, ns.Buyer, ns.Auto, ns.Scan, ns.ui
@@ -380,6 +382,41 @@ local function BuildSortButtons(window)
     vendor:SetPoint("RIGHT", disenchant, "LEFT", -2, 0)
 end
 
+-- opens the lists of what you put up for auction and what you bought (Sell\Posted.lua)
+local function BuildPostedButton(window)
+    local posted = CreateFrame("Button", nil, window, "UIPanelButtonTemplate")
+    posted:SetSize(70, 20)
+    posted:SetPoint("TOPLEFT", 6, -5)
+    posted:SetText("Posted")
+    posted:SetScript("OnClick", function() ns.TogglePosted() end)
+    posted:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:SetText("Posted")
+        GameTooltip:AddLine("Lists the items you put up for auction and, in a second tab, those you bought, or closes the list. /amposted does too, anywhere.", 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    posted:SetScript("OnLeave", GameTooltip_Hide)
+    ui.postedButton = posted
+end
+
+-- on the auction house's title bar: opens the window, or closes it
+local function BuildToggleButton(window, house)
+    local toggle = CreateFrame("Button", nil, house, "UIPanelButtonTemplate")
+    toggle:SetSize(100, 20)
+    toggle:SetPoint("TOPRIGHT", house, "TOPRIGHT", -28, -1)
+    toggle:SetFrameLevel(house:GetFrameLevel() + 600)     -- over the title bar
+    toggle:SetText("Auction Magic")
+    toggle:SetScript("OnClick", function() window:SetShown(not window:IsShown()) end)
+    toggle:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:SetText("Auction Magic")
+        GameTooltip:AddLine("Opens or closes the window that scans for auctions worth buying. Ctrl+Enter opens it too.", 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    toggle:SetScript("OnLeave", GameTooltip_Hide)
+    ui.toggleButton = toggle
+end
+
 local function BuildStatus(window)
     local nextLine = window:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     nextLine:SetPoint("TOPLEFT", window, "TOPLEFT", 12, -30)
@@ -466,6 +503,7 @@ end
 local function Build()
     local house = AuctionHouseFrame
     local window = CreateFrame("Frame", "AuctionMagicFrame", house, "BackdropTemplate")
+    window:Hide()                        -- closed until you open it
     window:SetSize(WIDTH, TOP_HEIGHT + ns.LIST_HEIGHT)
     window:SetPoint("TOPLEFT", house, "TOPRIGHT", 2, 0)
     window:SetFrameStrata(house:GetFrameStrata())
@@ -485,13 +523,16 @@ local function Build()
     BuildLimitBox(window)
     BuildSortButtons(window)
     BuildMinProfit(window)
+    BuildPostedButton(window)
+    BuildToggleButton(window, house)
     BuildStatus(window)
     ns.BuildList(window)
     ListenToAuctionHouse(window)
     ns.SetUpKeys(house)
 
     -- what KeyboardNavigator needs to work this window from the keyboard
-    window.Buttons = { ui.sortButtons.vendor, ui.sortButtons.disenchant, ui.scanButton, ui.buyButton }
+    window.Buttons = { ui.sortButtons.vendor, ui.sortButtons.disenchant, ui.scanButton, ui.buyButton, ui.postedButton }
+    window.ToggleButton = ui.toggleButton     -- lies on the auction house, not in this window
     -- it expects a title and a scan button with each list; ours are two of those above
     window.Windows = { {
         category = "the category picked",
@@ -510,6 +551,13 @@ local function Build()
         local cat = Scan.Active()
         if cat and not Scan.IsCurrent(cat) then Scan.Picked() end
     end)
+    -- so it is closed on the next visit
+    house:HookScript("OnHide", function() window:Hide() end)
+    -- the auction house opens on its Sell tab; the game itself opens it on Buy
+    local sellMode = AuctionHouseFrameDisplayMode and AuctionHouseFrameDisplayMode.ItemSell
+    if sellMode and house.SetDisplayMode then
+        house:HookScript("OnShow", function() house:SetDisplayMode(sellMode) end)
+    end
     -- picking a category scans it, and changes what "Scan" is for
     if house.CategoriesList and house.CategoriesList.SetSelectedCategory then
         hooksecurefunc(house.CategoriesList, "SetSelectedCategory", function()
