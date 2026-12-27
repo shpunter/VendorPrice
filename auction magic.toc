@@ -1,8 +1,8 @@
 ## Interface: 16001
 ## Title: Auction Magic
-## Notes: Finds auctions worth buying to sell to a vendor or to disenchant, and shows vendor prices and what crafting and disenchanting an item brings. Also buys reagents, posts bag items and compares your auctions with the lowest prices.
+## Notes: Finds auctions worth buying to sell to a vendor or to disenchant, and shows vendor prices and what crafting and disenchanting an item brings. Also buys reagents, posts bag items and compares your auctions with the lowest prices, and lists what you put up and what you bought (/amposted). A small box always shows your profit (/amprofit), and a short notice shows what just sold.
 ## Version: 1.3
-## SavedVariables: AuctionMagicUnsellable, AuctionMagicLimit, AuctionMagicMinProfit, AuctionMagicSort, AuctionMagicDisenchants, AuctionMagicPrices, AuctionMagicMerchants
+## SavedVariables: AuctionMagicUnsellable, AuctionMagicLimit, AuctionMagicMinProfit, AuctionMagicSort, AuctionMagicDisenchants, AuctionMagicPrices, AuctionMagicMerchants, AuctionMagicPosted, AuctionMagicBought, AuctionMagicProfitBox
 Core.lua
 Learn.lua
 Tooltip.lua
@@ -42,3 +42,10 @@ Lookup\Lookup.lua
 Owned\Lowest.lua
 Owned\Lowest.xml
 Sell\Post.lua
+Sell\Posted.lua
+Sell\PostedPrices.lua
+Sell\Posted.xml
+Sell\ProfitBox.lua
+Sell\SoldToast.lua
+Sell\Sold.lua
+Buy\Bought.lua

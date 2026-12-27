@@ -65,6 +65,20 @@ function ns.Warn(msg)
     print("|cffff8000Auction Magic:|r " .. msg)
 end
 
+-- The item's name in a message of the game such as "You won an auction for %s", given
+-- that text as `template`; nil if the message is another one.
+function ns.NameInMessage(text, template)
+    if not template or (issecretvalue and issecretvalue(text)) then return nil end
+    local pattern = template:gsub("[%^%$%(%)%.%[%]%*%+%-%?]", "%%%0"):gsub("%%s", "(.+)")
+    local name = text:match("^" .. pattern .. "$")
+    return name and (name:match("%[(.-)%]") or name)
+end
+
+-- the item's name in a link
+function ns.NameInLink(link)
+    return link:match("%[(.-)%]")
+end
+
 -- runs fn once the game's auction house UI is loaded (now, if it already is)
 function ns.OnAuctionHouseLoaded(fn)
     if C_AddOns.IsAddOnLoaded("Blizzard_AuctionHouseUI") then

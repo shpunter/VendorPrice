@@ -21,7 +21,8 @@ ns.Auto = Auto
 
 local function Allowed()
     local browse = AuctionHouseFrame and AuctionHouseFrame.BrowseResultsFrame
-    return Buyer.state == "idle" and not Buyer.inFlight and ui.frame and ui.frame:IsShown()
+    -- also while our window is closed: the professions window needs its prices
+    return Buyer.state == "idle" and not Buyer.inFlight and ui.frame
         and browse and browse:IsShown()
         and not ns.Scan.Running()            -- the category scan goes first
 end
@@ -36,7 +37,8 @@ function Auto.Next()
         Auto.waiting = true                  -- AUCTION_HOUSE_THROTTLED_SYSTEM_READY resumes
         return
     end
-    if ns.Posting.TakeTurn() then            -- what you put up for auction goes first
+    -- what you put up for auction goes first, then the prices of what is up already
+    if ns.Posting.TakeTurn() or ns.PostedPrices.TakeTurn() then
         Auto.waiting = true
         return
     end
