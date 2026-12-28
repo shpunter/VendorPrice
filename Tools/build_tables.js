@@ -1,5 +1,6 @@
 // Builds the generated tables of this addon from the game's own data, as published by
-// wago.tools: Craft/Items.lua, Craft/Spells.lua and Disenchant/NoDisenchant.lua.
+// wago.tools: Craft/Items.lua, Craft/Spells.lua, Craft/SkillUps.lua and
+// Disenchant/NoDisenchant.lua.
 //
 // The game never loads this file. Run it when a new build of WoW Forever is out:
 //   node Tools/build_tables.js 1.60.1.71619
@@ -91,7 +92,7 @@ function write(name, lines) {
 }
 
 // entries: Map of ID -> text
-function writeRecipes(name, header, variable, entries) {
+function writeEntries(name, header, variable, entries) {
     const ids = [...entries.keys()].sort((a, b) => a - b);
     write(name, [...header, "local _, ns = ...", "", `ns.${variable} = {`,
         ...ids.map(id => `    [${id}] = "${entries.get(id)}",`), "}"]);
@@ -164,9 +165,16 @@ function writeNoDisenchant(ids) {
     for (const [id, trigger, spell] of await load("ItemEffect", ["ID", "TriggerType", "SpellID"])) {
         if (trigger === LEARN) effects.set(id, spell);
     }
-    const byItem = new Map();
+    const limits = new Map();      // spell -> the skill where it turns yellow, and gray
+    for (const [spell, yellow, gray] of await load("SkillLineAbility",
+        ["Spell", "TrivialSkillLineRankLow", "TrivialSkillLineRankHigh"])) {
+        if (gray > 0) limits.set(spell, `${yellow} ${gray}`);
+    }
+
+    const byItem = new Map(), skillUps = new Map();
     for (const [item, effect] of await load("ItemXItemEffect", ["ItemID", "ItemEffectID"])) {
         const spell = effects.get(effect);
+        if (limits.has(spell)) skillUps.set(item, limits.get(spell));
         if (!makes.has(spell) || !reagents.has(spell) || !items.get(makes.get(spell)).gear) continue;
         byItem.set(item, text(spell, reagents.get(spell)));
     }
@@ -179,20 +187,27 @@ function writeNoDisenchant(ids) {
         bySpell.set(spell, text(spell, reagents.get(spell).filter(([, count]) => count > 0)));
     }
 
-    writeRecipes("Craft/Items.lua", [
+    writeEntries("Craft/Items.lua", [
         "-- Recipe items (patterns, plans, ...) that teach to make something that may be",
         "-- disenchanted: green to epic weapons and armor. For each its item ID, then what it",
         "-- makes, then the reagents as item:count.",
         `-- Generated from WoW Forever build ${build}, https://wago.tools/db2: ItemEffect,`,
         "-- SpellEffect, SpellReagents, ItemSparse",
     ], "RecipeItems", byItem);
-    writeRecipes("Craft/Spells.lua", [
+    writeEntries("Craft/Spells.lua", [
         "-- Spells of the professions that make something that may be disenchanted: green to",
         "-- epic weapons and armor. For each its spell ID, then what it makes, then the",
         "-- reagents as item:count. For the trainers' windows (Trainer.lua).",
         `-- Generated from WoW Forever build ${build}, https://wago.tools/db2: SpellEffect,`,
         "-- SpellReagents, SkillLineAbility, ItemSparse",
     ], "RecipeSpells", bySpell);
+    writeEntries("Craft/SkillUps.lua", [
+        "-- Up to what profession skill crafting still raises it, for every recipe item (patterns,",
+        "-- plans, ...). For each its item ID, then the skill where the recipe turns yellow and",
+        "-- the one where it turns gray. It turns green halfway between (SkillColumn.lua).",
+        `-- Generated from WoW Forever build ${build}, https://wago.tools/db2: ItemEffect,`,
+        "-- ItemXItemEffect, SkillLineAbility",
+    ], "SkillUps", skillUps);
     // Tabards are never disenchanted anyway (Disenchant.lua).
     writeNoDisenchant([...items.keys()].filter(id => {
         const item = items.get(id);

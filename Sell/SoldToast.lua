@@ -1,5 +1,5 @@
--- Shows for two and a half seconds, above your cast bar, what of yours was just sold: its icon, its
--- name and what it brings after the auction house's cut. Sold.lua calls it when the game tells
+-- Shows for two and a half seconds, midway between your unit frame and your target's, what of
+-- yours was just sold: its icon, its name and what it brings after the auction house's cut. Sold.lua calls it when the game tells
 -- of a sale, wherever you are. How many of a stack sold it does not tell; the money comes
 -- from your posts, and is left out if they do not agree. Several sales at once are shown
 -- above each other. /amsold shows an example.
@@ -7,18 +7,18 @@
 local _, ns = ...
 
 local SHOWN, FADING = 2.5, 0.3     -- seconds in all, and how many of them it fades out
-local ABOVE, HEIGHT, GAP = 14, 54, 4     -- the first one's distance from your cast bar
-local NO_BAR = 220                 -- the height above the screen's bottom if the bar has no place
+local HEIGHT, GAP = 54, 4
+local NO_FRAMES = 300              -- the height above the screen's bottom if those frames have no place
 local ICON, PADDING = 36, 10
 local NO_ICON = 134400             -- the question mark
 
-local toasts = {}                  -- by place, from the cast bar up; hidden ones are free
+local toasts = {}                  -- by place, from the lowest up; hidden ones are free
 
 local function Build(place)
     local toast = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
     toast:Hide()
     toast:SetHeight(HEIGHT)
-    toast.above = ABOVE + (place - 1) * (HEIGHT + GAP)
+    toast.above = (place - 1) * (HEIGHT + GAP)
     toast:SetClampedToScreen(true)
     toast:SetFrameStrata("FULLSCREEN_DIALOG")      -- over the auction house and our windows
     toast:SetBackdrop({
@@ -48,17 +48,25 @@ local function Build(place)
     return toast
 end
 
--- Puts it over the middle of the cast bar, wherever that is now. It is not anchored to the bar:
--- the game takes the bar out of its layout while you are not casting.
+-- the middle of a frame, from the bottom left corner of the screen, in UIParent's units
+local function Middle(frame)
+    if not frame then return end
+    local x, y = frame:GetCenter()
+    if not x then return end
+    local scale = frame:GetEffectiveScale() / UIParent:GetEffectiveScale()
+    return x * scale, y * scale
+end
+
+-- Puts it midway between the two unit frames, wherever they are now. The target's keeps its
+-- place while you have no target.
 local function Place(toast)
-    local bar = PlayerCastingBarFrame or CastingBarFrame
-    local x, top = bar and bar:GetCenter(), bar and bar:GetTop()
+    local x, y = Middle(PlayerFrame)
+    local targetX, targetY = Middle(TargetFrame)
     toast:ClearAllPoints()
-    if x and top then
-        local scale = bar:GetEffectiveScale() / toast:GetEffectiveScale()
-        toast:SetPoint("BOTTOM", UIParent, "BOTTOMLEFT", x * scale, top * scale + toast.above)
+    if x and targetX then
+        toast:SetPoint("CENTER", UIParent, "BOTTOMLEFT", (x + targetX) / 2, (y + targetY) / 2 + toast.above)
     else
-        toast:SetPoint("BOTTOM", UIParent, "BOTTOM", 0, NO_BAR + toast.above)
+        toast:SetPoint("CENTER", UIParent, "BOTTOM", 0, NO_FRAMES + toast.above)
     end
 end
 

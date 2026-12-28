@@ -78,6 +78,7 @@ end
 function Buyer.Stop()
     Buyer.Reset()
     ns.Print("buying stopped.")
+    ns.Auto.Kick()            -- lookups waited for the purchase
 end
 
 ---------------------------------------------------------------------------
@@ -629,6 +630,13 @@ function Buyer.OnCommodityPrice(totalPrice)
     if Buyer.state ~= "pricing" or not (entry and entry.commodity) then return end
     Buyer.token = Buyer.token + 1             -- answered: no timeout
     if not totalPrice then return SkipUnpriced() end
+    if totalPrice > entry.price then
+        ns.Prices.Quoted(entry.itemID, entry.quantity, totalPrice)
+        if entry.recipeID then                -- its lookup is stale too
+            Looks.Drop(entry.keyID)
+            ns.ItemChanged(entry.keyID)
+        end
+    end
     if not entry.recipeID and not Looks.Pays(totalPrice / entry.quantity, entry.worth) then
         -- price went up since we looked: skip it, and forget the stale lookup
         C_AuctionHouse.CancelCommoditiesPurchase()

@@ -84,6 +84,13 @@ function Recipes.Figures(recipe)
     return f
 end
 
+-- For other addons (ProfCalc sorts by it): the profit a recipe's row shows, in copper;
+-- nil if it isn't known. "AuctionMagic.CraftFiguresChanged" tells when to ask again.
+function AuctionMagic_CraftProfit(recipeID)
+    local f = Recipes.Figures(Recipes.Get(recipeID))
+    return f and f.profit
+end
+
 -- have the prices of a recipe looked up, if it makes something to disenchant;
 -- `once`: see Prices.Want
 function Recipes.Want(recipe, once)

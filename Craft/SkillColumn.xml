@@ -1,0 +1,30 @@
+<Ui xmlns="http://www.blizzard.com/wow/ui/">
+    <Frame name="AuctionMagicSkillCellTemplate" mixin="AuctionMagicSkillCellMixin" virtual="true">
+        <Layers>
+            <Layer level="ARTWORK">
+                <FontString parentKey="Text" inherits="Number12Font" justifyH="LEFT" wordwrap="false">
+                    <Color r="1" g="1" b="1"/>
+                    <Anchors>
+                        <Anchor point="LEFT"/>
+                    </Anchors>
+                </FontString>
+            </Layer>
+        </Layers>
+        <Scripts>
+            <OnEvent method="OnEvent"/>
+            <OnHide method="OnHide"/>
+        </Scripts>
+    </Frame>
+    <Frame name="AuctionMagicRecipeIconCellTemplate" mixin="AuctionMagicRecipeIconCellMixin" virtual="true">
+        <Layers>
+            <Layer level="ARTWORK">
+                <Texture parentKey="Icon">
+                    <Size x="16" y="16"/>
+                    <Anchors>
+                        <Anchor point="CENTER"/>
+                    </Anchors>
+                </Texture>
+            </Layer>
+        </Layers>
+    </Frame>
+</Ui>

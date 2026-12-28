@@ -1,5 +1,5 @@
 <Ui xmlns="http://www.blizzard.com/wow/ui/">
-    <!-- one row of the lists of items put up for auction and of items bought: icon, name, price for one, lowest price now, price for all, when -->
+    <!-- one row of the lists of items put up for auction and of items bought: icon, name, price for one, difference from the lowest price now, units others offer for less and for the same, price for all, when -->
     <Button name="AuctionMagicPostedRowTemplate" virtual="true">
         <Size y="22"/>
         <Layers>
@@ -22,6 +22,13 @@
                         <Anchor point="RIGHT" relativeKey="$parent.Time" relativePoint="LEFT" x="-6" y="0"/>
                     </Anchors>
                 </FontString>
+                <!-- only in the list of items put up -->
+                <FontString parentKey="Rivals" inherits="GameFontHighlightSmall" justifyH="RIGHT" wordwrap="false">
+                    <Size x="100" y="22"/>
+                    <Anchors>
+                        <Anchor point="RIGHT" relativeKey="$parent.Total" relativePoint="LEFT" x="-6" y="0"/>
+                    </Anchors>
+                </FontString>
                 <FontString parentKey="Price" inherits="GameFontHighlightSmall" justifyH="RIGHT">
                     <Size x="100" y="22"/>
                     <Anchors>
@@ -35,13 +42,24 @@
                     </Anchors>
                 </FontString>
             </Layer>
+            <Layer level="OVERLAY">
+                <!-- above the first of what sold and of what ran out; faded with its row -->
+                <Texture parentKey="Divider" hidden="true">
+                    <Size y="1"/>
+                    <Anchors>
+                        <Anchor point="TOPLEFT" x="4" y="0"/>
+                        <Anchor point="TOPRIGHT" x="-4" y="0"/>
+                    </Anchors>
+                    <Color r="1" g="0.82" b="0" a="1"/>
+                </Texture>
+            </Layer>
         </Layers>
         <Frames>
             <!-- only in the list of items put up; Posted.lua then moves the price to its left -->
             <Frame parentKey="Lowest" inherits="AuctionMagicLowestCellTemplate" hidden="true">
-                <Size x="146" y="22"/>
+                <Size x="74" y="22"/>
                 <Anchors>
-                    <Anchor point="RIGHT" relativeKey="$parent.Total" relativePoint="LEFT" x="-6" y="0"/>
+                    <Anchor point="RIGHT" relativeKey="$parent.Rivals" relativePoint="LEFT" x="-6" y="0"/>
                 </Anchors>
             </Frame>
         </Frames>

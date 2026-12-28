@@ -119,6 +119,11 @@ end
 
 local SendQuery, RequestMore
 
+-- may the scan send something now? Cancelling your auctions goes first (Sell\Sold.lua).
+local function Ready()
+    return C_AuctionHouse.IsThrottledMessageSystemReady() and not ns.ScanMustWait()
+end
+
 -- The scan ended, finished or stopped: what was found gets listed, after the
 -- price lookups.
 local function Finish()
@@ -126,6 +131,7 @@ local function Finish()
     Scan.waiting = nil
     Scan.token = Scan.token + 1
     Scan.ended = GetTime()
+    ns.RefreshMarks()
     ns.RebuildSoon()
     C_Timer.After(LOAD_WAIT + 0.5, ns.RebuildSoon)   -- item data is waited for until then
     ns.UpdateStatus()
@@ -143,25 +149,30 @@ local function Step()
     end)
 end
 
-function SendQuery()
-    local cat = Scan.current
-    Step()
-    if not C_AuctionHouse.IsThrottledMessageSystemReady() then
-        Scan.waiting = "query"           -- AUCTION_HOUSE_THROTTLED_SYSTEM_READY resumes
-        return
-    end
-    Scan.waiting = nil
+-- a search for everything these filters let through, cheapest first
+function Scan.Query(classFilters, implicit)
     local filters = QualityFilters()
-    if cat.implicit then filters[#filters + 1] = cat.implicit end
-    Scan.sending = true
-    local ok, err = pcall(C_AuctionHouse.SendBrowseQuery, {
+    if implicit then filters[#filters + 1] = implicit end
+    return {
         searchString = "",
         sorts = SORTS,
         minLevel = 0,
         maxLevel = 0,
         filters = filters,
-        itemClassFilters = cat.filters or {},
-    })
+        itemClassFilters = classFilters or {},
+    }
+end
+
+function SendQuery()
+    local cat = Scan.current
+    Step()
+    if not Ready() then
+        Scan.waiting = "query"           -- AUCTION_HOUSE_THROTTLED_SYSTEM_READY resumes
+        return
+    end
+    Scan.waiting = nil
+    Scan.sending = true
+    local ok, err = pcall(C_AuctionHouse.SendBrowseQuery, Scan.Query(cat.filters, cat.implicit))
     Scan.sending = false
     if not ok then
         ns.Warn("couldn't scan " .. cat.name .. ": " .. tostring(err))
@@ -171,7 +182,7 @@ end
 
 function RequestMore()
     Step()
-    if not C_AuctionHouse.IsThrottledMessageSystemReady() then
+    if not Ready() then
         Scan.waiting = "more"
         return
     end
@@ -194,6 +205,7 @@ function Scan.Start()
     Scan.current, Scan.running = cat, true
     Scan.pages, Scan.done, Scan.ended = 0, false, nil
     ns.ScanStarted()
+    ns.RefreshMarks()
     SendQuery()
     ns.UpdateStatus()
 end

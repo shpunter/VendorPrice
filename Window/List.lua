@@ -136,6 +136,7 @@ end
 local function SetRows(rows)
     local same = Signature(rows) == Signature(ui.rows)
     ui.rows = rows
+    if Scan.done and not pending then ns.Sweep.Listed(rows) end    -- marks the category
     if not same then
         ui.list.ScrollBox:SetDataProvider(CreateDataProvider(rows), ScrollBoxConstants.RetainScrollPosition)
     end

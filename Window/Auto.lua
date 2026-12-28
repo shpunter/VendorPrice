@@ -19,11 +19,21 @@ local Auto = {
 }
 ns.Auto = Auto
 
-local function Allowed()
+-- is a price on screen waiting, such as that of a reagent of the recipe shown, or just bought?
+function Auto.Urgent()
+    return Auto.later[1] ~= nil and Auto.later[1].urgent == true
+end
+
+local function Browsing()
     local browse = AuctionHouseFrame and AuctionHouseFrame.BrowseResultsFrame
+    return browse and browse:IsShown()
+end
+
+local function Allowed()
     -- also while our window is closed: the professions window needs its prices
     return Buyer.state == "idle" and not Buyer.inFlight and ui.frame
-        and browse and browse:IsShown()
+        -- the urgent ones on any page of the auction house, unless an item is open there
+        and (Browsing() or Auto.Urgent() and ns.Posting.MayLookUp())
         and not ns.Scan.Running()            -- the category scan goes first
 end
 
@@ -42,8 +52,13 @@ function Auto.Next()
         Auto.waiting = true
         return
     end
+    -- the background scan of categories goes before what nothing waits for
+    if #Auto.queue == 0 and not Auto.Urgent() and ns.Sweep.Step() then
+        Auto.waiting = true
+        return
+    end
     Auto.waiting = false
-    local entry = table.remove(#Auto.queue > 0 and Auto.queue or Auto.later, 1)
+    local entry = table.remove(#Auto.queue > 0 and Browsing() and Auto.queue or Auto.later, 1)
     Auto.current = entry
     Auto.token = Auto.token + 1
     local token = Auto.token
@@ -106,7 +121,7 @@ function Auto.LookUpMaterial(itemID)
 end
 
 -- the same, when there is nothing else to look up; with `first`, before the others
--- that wait for that
+-- that wait for that and the background scan of categories, on any page
 function Auto.LookUpLater(itemID, first)
     local itemKey = C_AuctionHouse.MakeItemKey(itemID)
     local id = Looks.KeyID(itemKey)
@@ -116,12 +131,15 @@ function Auto.LookUpLater(itemID, first)
     end
     for i, entry in ipairs(Auto.later) do
         if entry.id == id then
-            if first then table.insert(Auto.later, 1, table.remove(Auto.later, i)) end
+            if first then
+                entry.urgent = true
+                table.insert(Auto.later, 1, table.remove(Auto.later, i))
+            end
             return
         end
     end
     table.insert(Auto.later, first and 1 or #Auto.later + 1,
-        { id = id, itemKey = itemKey, material = itemID, later = true })
+        { id = id, itemKey = itemKey, material = itemID, later = true, urgent = first })
 end
 
 -- go on with the lookups, unless one is already under way or waiting

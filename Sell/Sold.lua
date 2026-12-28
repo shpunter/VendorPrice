@@ -9,33 +9,70 @@
 --   "cancelled"
 --   "ended"      gone, but it may have run out as well as sold
 -- and selling = true while some of a stack sold, but not yet known how many; and changed (time): when the last of this was noticed, which may be later than it was.
+-- Also upAt (time): when the game last listed it as up. When the money comes: Arriving.lua.
+-- For the profit of today: soldDay (as Today() writes it) is the day the last of it sold,
+-- and soldBefore how many had sold before that day.
 
 local _, ns = ...
 local Buyer, Scan, MyPosts = ns.Buyer, ns.Scan, ns.MyPosts
 
 local RENEW = 30          -- seconds until the game's list is asked for again
 local INTERVAL = 0.5      -- seconds between checks whether to ask
+local PRESS_HOLD = 3      -- seconds a scan waits for a press
+local CANCEL_WAIT = 10    -- seconds after which an auction still listed was not cancelled after all
 local SETTLE = 2          -- seconds until a new auction must be in the game's list
 local LONGEST = 48        -- hours an auction lasts at most
 
 local atAuctionHouse = false
 local asked = nil         -- when the list was last asked for, this visit
 local askSoon = false
-local cancelling = {}     -- auctions you asked to cancel, by id
-local lastCancel = nil    -- the latest of them
+local askFirst = false    -- ask before anything else is sent, even during a scan
+local pressUntil = 0      -- until then a scan waits, so that a cancel gets through
+
+---------------------------------------------------------------------------
+-- what sold today, by the clock of your computer
+
+local function Today(at)
+    return date("%Y-%m-%d", at)
+end
+
+-- the day the units already sold were noticed; posts from before soldDay was saved lack it
+local function SoldDay(post)
+    return post.soldDay or Today(post.changed or post.time)
+end
+
+-- call it before `changed` is set
+local function SetSold(post, sold)
+    if sold == post.sold then return end
+    local today = Today()
+    if post.sold and SoldDay(post) ~= today then post.soldBefore = post.sold end
+    ns.NoteSale(post, (sold or 0) - (post.sold or 0))
+    post.sold, post.soldDay = sold, today
+end
+
+function ns.SoldToday(post)
+    if not post.sold or SoldDay(post) ~= Today() then return 0 end
+    return math.max(post.sold - (post.soldBefore or 0), 0)
+end
+
+function ns.IsToday(at)
+    return Today(at) == Today()
+end
 
 ---------------------------------------------------------------------------
 -- comparing with the game's list
 
--- what the game lists, by auction: { active = units, sold = units, left = seconds }
+-- what the game lists, by auction: { active = units, sold = units, left = seconds,
+-- sales = { { units, left = seconds until their money comes }, ... } }
 local function OwnAuctions()
     local own = {}
     for _, auction in ipairs(C_AuctionHouse.GetOwnedAuctions()) do
-        local entry = own[auction.auctionID] or { active = 0, sold = 0 }
+        local entry = own[auction.auctionID] or { active = 0, sold = 0, sales = {} }
         own[auction.auctionID] = entry
         entry.itemID = auction.itemKey.itemID
         if auction.status == Enum.AuctionStatus.Sold then
             entry.sold = entry.sold + (auction.quantity or 1)
+            table.insert(entry.sales, { units = auction.quantity or 1, left = auction.timeLeftSeconds })
             entry.paid = auction.buyoutAmount or auction.bidAmount      -- for all of them
         else
             entry.active = entry.active + (auction.quantity or 1)
@@ -76,11 +113,16 @@ local function Judge(post, entry, now)
     if post.state == "cancelled" then
         -- what the game lists as sold in full was taken for cancelled by mistake
         if entry and entry.active == 0 and entry.sold >= post.quantity then return "sold", post.quantity end
-        return post.state, post.sold
+        -- a list from before the cancel, or from just after it, may still have the auction;
+        -- a later one has it only if the game refused
+        if not (entry and entry.active > 0 and asked > post.changed + CANCEL_WAIT) then
+            -- "all sold" was noted by mistake, before cancels were marked at once
+            return post.state, post.sold ~= post.quantity and post.sold or nil
+        end
     end
     if entry and entry.active > 0 then
         -- also puts right what was taken for sold by mistake
-        post.seen = true
+        post.seen, post.upAt = true, now
         if entry.left then post.expires = now + entry.left end
         local sold = post.quantity - entry.active
         return nil, sold > 0 and sold or nil
@@ -103,8 +145,10 @@ local function Check()
         local state, sold = Judge(post, post.id and own[post.id], now)
         if post.selling then post.selling, changed = nil, true end
         if state ~= post.state or sold ~= post.sold then
-            post.state, post.sold, post.changed, changed = state, sold, now, true
+            SetSold(post, sold)
+            post.state, post.changed, changed = state, now, true
         end
+        if post.id and own[post.id] then ns.NoteListedSales(post, own[post.id].sales) end
     end
     if changed then ns.RefreshPosted() end
 end
@@ -124,17 +168,93 @@ local function MayAsk()
     return true
 end
 
+-- the same when the list can't wait: only buying goes before it
+local function MayAskFirst()
+    local house = AuctionHouseFrame
+    return house and house:IsShown() and Buyer.state == "idle" and not Buyer.inFlight
+        and C_AuctionHouse.IsThrottledMessageSystemReady()
+end
+
+local function AskFirst()
+    if atAuctionHouse and askFirst and MayAskFirst() then C_AuctionHouse.QueryOwnedAuctions({}) end
+end
+
+-- Scan.lua asks before each page: does your list, or a cancel, go first?
+function ns.ScanMustWait()
+    return atAuctionHouse and (askFirst or GetTime() < pressUntil)
+end
+
 local function Step()
     if not atAuctionHouse then return end
+    if askFirst then return AskFirst() end
     if asked and not askSoon and time() - asked < RENEW then return end
     if MayAsk() then C_AuctionHouse.QueryOwnedAuctions({}) end
 end
 
-hooksecurefunc(C_AuctionHouse, "QueryOwnedAuctions", function() asked, askSoon = time(), false end)
+hooksecurefunc(C_AuctionHouse, "QueryOwnedAuctions", function() asked, askSoon, askFirst = time(), false, false end)
+-- Marks the post at once: the game's answer may lack the auction's id, or come after a list
+-- without it, which would look like a sale. If the game refuses, Judge puts it back.
 hooksecurefunc(C_AuctionHouse, "CancelAuction", function(auctionID)
-    cancelling[auctionID], lastCancel = true, auctionID
-    Adopt(MyPosts(), OwnAuctions())      -- so that its post is known by then
+    local posts, own = MyPosts(), OwnAuctions()
+    Adopt(posts, own)
+    askSoon = true
+    for _, post in ipairs(posts) do
+        if post.id == auctionID then
+            local entry = own[auctionID]
+            if entry and entry.active > 0 then
+                local sold = post.quantity - entry.active
+                SetSold(post, sold > 0 and sold or nil)
+            end
+            post.state, post.changed, post.selling = "cancelled", time(), nil
+            return ns.RefreshPosted()
+        end
+    end
 end)
+
+---------------------------------------------------------------------------
+-- cancelling from the list "Sells" (Posted.lua)
+
+-- may a click on this post cancel it? Only while it is up and the auction house is open.
+function ns.CanCancel(post)
+    return atAuctionHouse and not post.state
+end
+
+-- A click on this post may come: everything else waits a moment, and the game's list is
+-- asked for if the post isn't in it, as only what is listed can be cancelled.
+function ns.PrepareCancel(post)
+    AuctionMagic_PostSoon()
+    pressUntil = GetTime() + PRESS_HOLD
+    C_Timer.After(PRESS_HOLD + 0.05, Scan.OnThrottleReady)      -- the scan goes on
+    if not (post.id and OwnAuctions()[post.id]) then
+        askFirst = true
+        AskFirst()
+    end
+end
+
+-- Cancels what is left of a post, without asking; the deposit is lost. Call it from a
+-- click or key press only: the game takes one auction for each. The hook above marks the
+-- post.
+function ns.CancelPost(post)
+    if not ns.CanCancel(post) then return end
+    local own = OwnAuctions()
+    Adopt(MyPosts(), own)
+    local entry = post.id and own[post.id]
+    ns.PrepareCancel(post)      -- for this press or the next
+    if not entry then
+        return ns.Warn("Still getting the list of your auctions. Try again in a moment.")
+    end
+    if entry.active == 0 then return ns.Warn("This auction has already sold.") end
+    if not C_AuctionHouse.CanCancelAuction(post.id) then return ns.Warn("You can't cancel this auction.") end
+    local cost = C_AuctionHouse.GetCancelCost(post.id) or 0
+    if cost > 0 then
+        return ns.Warn(("There is a bid on this auction, so cancelling costs %s. Do that in the auction house's Auctions tab.")
+            :format(ns.Money(cost)))
+    end
+    if not C_AuctionHouse.IsThrottledMessageSystemReady() then
+        return ns.Warn("The auction house is busy. Try again in a moment.")
+    end
+    C_AuctionHouse.CancelAuction(post.id)
+end
 
 ---------------------------------------------------------------------------
 -- events
@@ -165,37 +285,27 @@ local function OnNotification(kind, text, auctionID)
     local stack
     for _, post in ipairs(posts) do
         if post.quantity == 1 then
-            post.state, post.sold, post.changed = "sold", 1, time()
+            post.saleAt = time()
+            SetSold(post, 1)
+            post.state, post.changed = "sold", time()
             return ns.RefreshPosted()
         end
         stack = stack or post
     end
     if stack then
-        stack.selling = true
+        stack.selling, stack.saleAt = true, time()
         ns.RefreshPosted()
     end
 end
 
--- Only what you asked to cancel counts: the event may also come for an auction that sold.
--- The game's list tells what became of the others.
-local function OnCanceled(auctionID)
-    local id = auctionID and auctionID ~= 0 and auctionID or lastCancel
-    askSoon = true
-    if not id or not cancelling[id] then return end
-    cancelling[id] = nil
-    for _, post in ipairs(MyPosts()) do
-        if post.id == id then
-            post.state, post.changed = "cancelled", time()
-            return ns.RefreshPosted()
-        end
-    end
-end
-
 local HANDLERS = {
-    AUCTION_HOUSE_SHOW = function() atAuctionHouse = true end,
-    AUCTION_HOUSE_CLOSED = function() atAuctionHouse, asked = false, nil end,
+    AUCTION_HOUSE_SHOW = function() atAuctionHouse, askFirst = true, true end,
+    AUCTION_HOUSE_CLOSED = function()
+        atAuctionHouse, asked, askFirst, pressUntil = false, nil, false, 0
+    end,
+    AUCTION_HOUSE_THROTTLED_SYSTEM_READY = AskFirst,
     OWNED_AUCTIONS_UPDATED = Check,
-    AUCTION_CANCELED = OnCanceled,
+    AUCTION_CANCELED = function() askSoon = true end,
     AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION = OnNotification,
 }
 
