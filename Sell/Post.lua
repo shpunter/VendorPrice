@@ -92,7 +92,9 @@ end
 local function Judge(entry)
     if Recent(refused[entry.key], REFUSED) then return "refused" end
     local found = prices[entry.key]
-    if not found or found.failed or not Recent(found.time, RENEW) then
+    -- when a press is likely, a price that may still be used is not renewed: that would hold it up
+    local fresh = GetTime() < holdUntil and TTL or RENEW
+    if not found or found.failed or not Recent(found.time, fresh) then
         if not (found and found.failed and Recent(found.time, TIMEOUT))
             and not (lookup.current and lookup.current.key == entry.key) then
             wanted[entry.key] = entry.itemKey
@@ -189,18 +191,33 @@ local function PutUp(entry)
     unconfirmed = asks and { entry.commodity, entry.location, DURATION, amount, entry.price } or nil
 end
 
+-- may the next item be put up only once the game has answered?
+local function MustWait()
+    return (posting ~= nil and Recent(posting.time, TIMEOUT))
+        or not C_AuctionHouse.IsThrottledMessageSystemReady()
+end
+
+-- Would a press now come too early, for what AuctionMagic_PostList returned? That is while
+-- the last item is being put up, the auction house is busy, or prices are looked up.
+function AuctionMagic_PostLoading(list)
+    if posting and Recent(posting.time, TIMEOUT) then return true end
+    local waiting = false
+    for _, entry in ipairs(list) do
+        if entry.state == "ready" then return MustWait() end
+        waiting = waiting or entry.state == "wait"
+    end
+    return waiting and MayLookUp()
+end
+
 -- Puts up the next item of these slots; call it from a click or key press only.
--- Returns the reason if nothing was put up.
+-- Returns the reason if nothing was put up, and true if that is only for a moment.
 function AuctionMagic_PostNext(slots)
     if not atAuctionHouse then return "Open the auction house first." end
     AuctionMagic_PostSoon()
     local waiting, skipped = false, false
     for _, entry in ipairs(AuctionMagic_PostList(slots)) do
         if entry.state == "ready" then
-            if (posting and Recent(posting.time, TIMEOUT))
-                or not C_AuctionHouse.IsThrottledMessageSystemReady() then
-                return "The auction house is busy. Try again in a moment."
-            end
+            if MustWait() then return "The auction house is busy. Try again in a moment.", true end
             return PutUp(entry)
         elseif entry.state == "wait" then
             waiting = true
@@ -209,8 +226,8 @@ function AuctionMagic_PostNext(slots)
         end
     end
     if waiting then
-        return MayLookUp() and "Still looking up prices. Try again in a moment."
-            or "Prices can't be looked up during a scan or while you buy."
+        if MayLookUp() then return "Still looking up prices. Try again in a moment.", true end
+        return "Prices can't be looked up during a scan or while you buy."
     end
     return skipped and "Nothing left to auction at a good price." or "Nothing left to auction."
 end

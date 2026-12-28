@@ -15,6 +15,8 @@ local TIMEOUT = 5         -- seconds to wait for an answer
 --   MayLookUp() may a search be sent now? (whether the auction house is ready is checked here)
 --   Next()      the next item to look up: { key, itemKey }, or nil
 --   skipZero    true: prices of 0 don't count
+--   keepOffers  true: a price also has `offers`, a list of { price, quantity, own = units of
+--               yours }, and `full`: are those all there are? Else more expensive ones are missing.
 --   timeSent    true: a price is as old as its search, not as its answer
 --   OnFound(key), OnFailed(key)   called once a price is noted, or no answer came; optional
 function ns.NewLookup(options)
@@ -53,16 +55,19 @@ function ns.NewLookup(options)
 
     -- Results came, for this or for something else that searched. Only a lookup of ours
     -- surely starts with the cheapest, so others count only if all results are there.
-    local function Keep(key, full, count, priceAt)
+    local function Keep(key, full, count, offerAt)
         local current = lookup.current
         local ours = current and current.key == key
         if not (ours or full) then return end
         local price
+        local offers = options.keepOffers and {} or nil
         for i = 1, count do
-            local p = priceAt(i)
+            local p, quantity, own = offerAt(i)
+            if p and offers then offers[#offers + 1] = { price = p, quantity = quantity or 1, own = own or 0 } end
             if p and not (options.skipZero and p <= 0) and (not price or p < price) then price = p end
         end
-        prices[key] = { time = ours and options.timeSent and current.sent or GetTime(), price = price }
+        prices[key] = { time = ours and options.timeSent and current.sent or GetTime(), price = price,
+            offers = offers, full = full }
         if ours then lookup.current = nil end
         if options.OnFound then options.OnFound(key) end
     end
@@ -73,7 +78,7 @@ function ns.NewLookup(options)
         Keep(itemID, C_AuctionHouse.HasFullCommoditySearchResults(itemID),
             C_AuctionHouse.GetNumCommoditySearchResults(itemID), function(i)
                 local info = C_AuctionHouse.GetCommoditySearchResultInfo(itemID, i)
-                return info and info.unitPrice
+                if info then return info.unitPrice, info.quantity, info.numOwnerItems end
             end)
     end
 
@@ -83,7 +88,9 @@ function ns.NewLookup(options)
         Keep(Looks.KeyID(itemKey), C_AuctionHouse.HasFullItemSearchResults(itemKey),
             C_AuctionHouse.GetNumItemSearchResults(itemKey), function(i)
                 local info = C_AuctionHouse.GetItemSearchResultInfo(itemKey, i)
-                return info and info.buyoutAmount    -- none if it only takes bids
+                if not info then return nil end
+                -- no buyout if it only takes bids
+                return info.buyoutAmount, info.quantity, info.containsOwnerItem and info.quantity or 0
             end)
     end
 

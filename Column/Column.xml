@@ -1,13 +1,23 @@
 <Ui xmlns="http://www.blizzard.com/wow/ui/">
-    <Frame name="AuctionMagicVendorCellTemplate" mixin="AuctionMagicVendorCellMixin" virtual="true">
+    <Frame name="AuctionMagicDisenchantCellTemplate" mixin="AuctionMagicDisenchantCellMixin" virtual="true">
         <Layers>
             <Layer level="ARTWORK">
-                <Texture parentKey="Dot" file="Interface\COMMON\Indicator-Green" hidden="true">
-                    <Size x="16" y="16"/>
+                <!-- one place per material, so they line up from row to row -->
+                <FontString parentArray="Materials" inherits="GameFontHighlightSmall" justifyH="LEFT" wordwrap="false">
                     <Anchors>
-                        <Anchor point="CENTER"/>
+                        <Anchor point="LEFT" x="2" y="0"/>
                     </Anchors>
-                </Texture>
+                </FontString>
+                <FontString parentArray="Materials" inherits="GameFontHighlightSmall" justifyH="LEFT" wordwrap="false">
+                    <Anchors>
+                        <Anchor point="LEFT" x="43" y="0"/>
+                    </Anchors>
+                </FontString>
+                <FontString parentArray="Materials" inherits="GameFontHighlightSmall" justifyH="LEFT" wordwrap="false">
+                    <Anchors>
+                        <Anchor point="LEFT" x="84" y="0"/>
+                    </Anchors>
+                </FontString>
             </Layer>
         </Layers>
     </Frame>

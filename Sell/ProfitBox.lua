@@ -1,5 +1,6 @@
 -- A small box that is always on the screen, also away from the auction house: the profit
--- so far and the potential one, as in the footer of the "Posted" window (Posted.lua). It
+-- of today and the potential one (Posted.lua). It starts again at midnight; the profit of
+-- all time is in its tooltip and in the footer of the "Posted" window. It
 -- follows what you buy, put up and sell. It sits in the free space at the bottom left of
 -- the screen; drag it to move it; a click opens or closes the "Posted" window; /amprofit
 -- hides the box or shows it again.
@@ -20,8 +21,9 @@ AuctionMagicProfitBox = AuctionMagicProfitBox or {}
 local box
 
 local function Fill()
-    local earned, potential, selling = ns.Profits()
-    box.Earned:SetText(ns.ProfitText("Profit", earned, selling))
+    local earned, potential = ns.ProfitsToday()
+    local _, _, selling = ns.Profits()
+    box.Earned:SetText(ns.ProfitText("Profit today", earned, selling))
     box.Potential:SetText(ns.ProfitText("Potential", potential))
     box:SetWidth(PADDING * 2 + GAP + box.Earned:GetStringWidth() + box.Potential:GetStringWidth())
 end
@@ -29,9 +31,10 @@ end
 local function ShowTooltip()
     GameTooltip:SetOwner(box, "ANCHOR_TOP")
     GameTooltip:AddLine("Auction Magic")
-    GameTooltip:AddLine("Profit: what sold brought in, less all you spent.", 1, 1, 1)
+    GameTooltip:AddLine("Profit today: what sold today brought in, less what you spent today.", 1, 1, 1)
     GameTooltip:AddLine("+?: more sold; how much is counted at the auction house.", 1, 1, 1)
     GameTooltip:AddLine("Potential: the same if all that is still up sells.", 1, 1, 1)
+    GameTooltip:AddLine(ns.ProfitText("All time", (ns.Profits())))
     GameTooltip:AddLine("Click to list what you sold and bought, drag to move, /amprofit to hide.", 0.5, 0.5, 0.5)
     GameTooltip:Show()
 end
@@ -102,4 +105,13 @@ end
 
 local events = CreateFrame("Frame")
 events:RegisterEvent("PLAYER_LOGIN")         -- what was saved is loaded by then
-events:SetScript("OnEvent", ns.RefreshProfitBox)
+events:SetScript("OnEvent", function()
+    ns.RefreshProfitBox()
+    -- a new day starts from nothing
+    local day = date("%Y-%m-%d")
+    C_Timer.NewTicker(30, function()
+        if date("%Y-%m-%d") == day then return end
+        day = date("%Y-%m-%d")
+        ns.RefreshProfitBox()
+    end)
+end)

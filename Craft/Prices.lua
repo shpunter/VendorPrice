@@ -148,6 +148,30 @@ function Prices.Renew(itemID)
     ns.Auto.Kick()
 end
 
+-- The auction house asks more than was seen: `total` for the cheapest n. Shown
+-- everywhere at once; a lookup follows for the rest, as soon as buying allows.
+function Prices.Quoted(itemID, n, total)
+    local entry = Saved()[itemID]
+    if not entry then return end
+    -- whole coppers that add up to exactly the total
+    local unit = math.floor(total / n)
+    local rest = total - unit * n
+    local tiers = {}
+    if rest < n then tiers[1] = { n - rest, unit } end
+    if rest > 0 then tiers[#tiers + 1] = { rest, unit + 1 } end
+    local dearest = tiers[#tiers][2]
+    -- what was seen beyond those n costs no less than they do
+    local skip = n
+    for _, tier in ipairs(entry.tiers or {}) do
+        local left = math.max(0, tier[1] - skip)
+        skip = math.max(0, skip - tier[1])
+        if left > 0 then tiers[#tiers + 1] = { left, math.max(tier[2], dearest) } end
+    end
+    entry.tiers, entry.time = tiers, GetServerTime()
+    ns.CraftPricesChanged()
+    Prices.Renew(itemID)
+end
+
 local function Keep(itemID, found, low)
     table.sort(found, function(a, b) return a[2] < b[2] end)
     local tiers, units = {}, 0

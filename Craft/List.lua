@@ -131,7 +131,9 @@ end
 
 -- once per frame at most
 local Repaint = ns.Soon(0, function()
-    if scrollBox:IsVisible() then scrollBox:ForEachFrame(function(row, node) Paint(row, node) end) end
+    if not scrollBox:IsVisible() then return end
+    scrollBox:ForEachFrame(function(row, node) Paint(row, node) end)
+    EventRegistry:TriggerEvent("AuctionMagic.CraftFiguresChanged")
 end, function() return scrollBox end)
 ns.CraftPricesChanged = Repaint
 

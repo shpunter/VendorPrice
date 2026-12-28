@@ -1,6 +1,6 @@
 ## Interface: 16001
 ## Title: Auction Magic
-## Notes: Finds auctions worth buying to sell to a vendor or to disenchant, and shows vendor prices and what crafting and disenchanting an item brings. Also buys reagents, posts bag items and compares your auctions with the lowest prices, and lists what you put up and what you bought (/amposted). A small box always shows your profit (/amprofit), and a short notice shows what just sold.
+## Notes: Finds auctions worth buying to sell to a vendor or to disenchant, and shows vendor prices and what crafting and disenchanting an item brings. Also buys reagents, posts bag items and compares your auctions with the lowest prices, and lists what you put up, what you bought and when the money for your sales arrives (/amposted). A dot marks the categories with the best returns. A small box always shows your profit of today (/amprofit), and a short notice shows what just sold.
 ## Version: 1.3
 ## SavedVariables: AuctionMagicUnsellable, AuctionMagicLimit, AuctionMagicMinProfit, AuctionMagicSort, AuctionMagicDisenchants, AuctionMagicPrices, AuctionMagicMerchants, AuctionMagicPosted, AuctionMagicBought, AuctionMagicProfitBox
 Core.lua
@@ -22,6 +22,8 @@ Window\Scan.lua
 Window\Rows.lua
 Window\Buyer.lua
 Window\Auto.lua
+Window\Sweep.lua
+Window\Marks.lua
 Window\RowView.lua
 Window\Row.xml
 Window\List.lua
@@ -38,6 +40,9 @@ Craft\Buy.lua
 Craft\Tooltip.lua
 Craft\Column.lua
 Craft\Column.xml
+Craft\SkillUps.lua
+Craft\SkillColumn.lua
+Craft\SkillColumn.xml
 Lookup\Lookup.lua
 Owned\Lowest.lua
 Owned\Lowest.xml
@@ -48,4 +53,5 @@ Sell\Posted.xml
 Sell\ProfitBox.lua
 Sell\SoldToast.lua
 Sell\Sold.lua
+Sell\Arriving.lua
 Buy\Bought.lua

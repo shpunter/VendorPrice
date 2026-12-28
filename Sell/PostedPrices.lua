@@ -1,5 +1,6 @@
 -- Looks up the lowest price at the auction house now, yours included, of everything you
--- have up, for the "Lowest" column of the "Sells" list (Posted.lua). It does so each time
+-- have up, and how many others offer for less or the same, for the "Sells" list (Posted.lua);
+-- then of what you sold last. It does so each time
 -- the auction house opens, one item at a time, and for an item you put up after that.
 -- The prices are kept until you log out, so the list shows them anywhere.
 
@@ -10,6 +11,7 @@ local PostedPrices = {}
 ns.PostedPrices = PostedPrices
 
 local INTERVAL = 0.2      -- seconds between checks for something to look up
+local MAX_SOLD = 30       -- different items sold that are looked up, the latest first
 
 local prices = {}         -- by key: { time, price = copper, or nil if none is for sale, failed? }
 local keys = setmetatable({}, { __mode = "k" })     -- by post: its item's key in `prices`
@@ -25,26 +27,62 @@ local function Old(found, post)
     return found.time < math.max(since, GetTime() - (time() - post.time))
 end
 
--- The next item whose price is missing or old. The game's list of your auctions has the
--- exact item of each post; Sold.lua asks for it, and notes which auction is whose.
+-- The exact item of a post, or nil if not known. The game's list of your auctions has it;
+-- Sold.lua asks for that, and notes which auction is whose. It is kept with the post, as a
+-- sold auction leaves the list.
+local function ItemKey(post, listed)
+    local itemKey = post.id and listed[post.id]
+    if itemKey then post.itemKey = itemKey end
+    if itemKey or not post.state then return itemKey end
+    if post.itemKey then return post.itemKey end
+    -- sold before that was kept: the item ID is enough for a commodity only (see Key)
+    local itemID = ns.ToItemID(post.link)
+    return itemID and C_AuctionHouse.MakeItemKey(itemID), true
+end
+
+-- Returns a post's key in `prices` and its item, or nil if not known; third: true while
+-- the game is still loading the item.
+local function Key(post, listed)
+    local itemKey, guessed = ItemKey(post, listed)
+    if not itemKey then return nil end
+    local info = C_AuctionHouse.GetItemKeyInfo(itemKey)
+    if not info then return nil, nil, true end
+    -- commodities go by item ID, as their results do
+    if info.isCommodity then return itemKey.itemID, itemKey end
+    -- other items differ in level and suffix, so their prices would not compare
+    if guessed then return nil end
+    return Looks.KeyID(itemKey), itemKey
+end
+
+-- the next item whose price is missing or old: first of what is up, then of what sold
 local function NextLookup()
-    local itemKeys, loading = {}, false
+    local listed, loading = {}, false
     for _, auction in ipairs(C_AuctionHouse.GetOwnedAuctions()) do
-        itemKeys[auction.auctionID] = auction.itemKey
+        listed[auction.auctionID] = auction.itemKey
     end
-    for _, post in ipairs(ns.MyPosts()) do
-        local itemKey = not post.state and post.id and itemKeys[post.id]
-        if itemKey then
-            local info = C_AuctionHouse.GetItemKeyInfo(itemKey)
-            if not info then
-                loading = true               -- the game is still loading the item
-            else
-                -- commodities go by item ID, as their results do
-                local key = info.isCommodity and itemKey.itemID or Looks.KeyID(itemKey)
-                keys[post] = key
-                if not prices[key] or Old(prices[key], post) then
-                    return { key = key, itemKey = itemKey }
-                end
+    local posts = ns.MyPosts()
+
+    local function Check(post)
+        local key, itemKey, waits = Key(post, listed)
+        loading = loading or waits or false
+        if not key then return nil end
+        keys[post] = key
+        if not prices[key] or Old(prices[key], post) then return { key = key, itemKey = itemKey } end
+        return nil, key
+    end
+
+    for _, post in ipairs(posts) do
+        local entry = not post.state and Check(post)
+        if entry then return entry end
+    end
+    local seen, count = {}, 0
+    for i = #posts, 1, -1 do
+        if posts[i].state == "sold" then
+            local entry, key = Check(posts[i])
+            if entry then return entry end
+            if key and not seen[key] then
+                seen[key], count = true, count + 1
+                if count >= MAX_SOLD then break end
             end
         end
     end
@@ -57,6 +95,7 @@ end
 
 local lookup = ns.NewLookup({
     prices = prices,
+    keepOffers = true,
     HasMore = function() return todo end,
     -- not while buying, scanning or putting things up, nor while an item is open to buy
     MayLookUp = function() return Posting.MayLookUp() and not Posting.Busy() end,
@@ -77,6 +116,26 @@ end
 -- told its key, only a commodity can be found, as those go by item ID.
 function PostedPrices.Get(post)
     return prices[keys[post] or ns.ToItemID(post.link)]
+end
+
+-- How many units others offer for less than a post's price, and how many for the same;
+-- nil if not known. Third and fourth: true if there may be more of them, as the game had
+-- not sent all offers.
+function PostedPrices.Rivals(post)
+    local found = PostedPrices.Get(post)
+    local offers = found and found.offers
+    if not offers or not post.price or post.bid then return nil end
+    local cheaper, same, highest = 0, 0, 0
+    for _, offer in ipairs(offers) do
+        local units = math.max(offer.quantity - offer.own, 0)
+        if offer.price < post.price then
+            cheaper = cheaper + units
+        elseif offer.price == post.price then
+            same = same + units
+        end
+        highest = math.max(highest, offer.price)
+    end
+    return cheaper, same, not found.full and highest < post.price, not found.full and highest <= post.price
 end
 
 -- may prices still come?
