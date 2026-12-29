@@ -34,7 +34,7 @@ local function Offered(index)
     if not name or state == "used" then return nil end
     local data = C_TooltipInfo.GetTrainerService(index)
     local id = data and data.id
-    if id and issecretvalue and issecretvalue(id) then id = nil end
+    if id and ns.IsHidden(id) then id = nil end
     if not (id and ns.RecipeSpells[id]) then id = SpellNamed(name) end
     return id and Recipes.Spell(id)
 end

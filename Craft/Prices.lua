@@ -11,6 +11,8 @@
 
 local _, ns = ...
 
+local Gate = ns.Gate
+
 local Prices = {}
 ns.Prices = Prices
 
@@ -98,10 +100,6 @@ end
 ---------------------------------------------------------------------------
 -- looking them up
 
-local function AtAuctionHouse()
-    return AuctionHouseFrame ~= nil and AuctionHouseFrame:IsShown()
-end
-
 -- put an item in line, unless its price is recent
 local function Ask(itemID, entry, first)
     if entry.time and GetServerTime() - entry.time <= TTL then return end
@@ -115,7 +113,7 @@ end
 
 -- look up everything known to be needed
 function Prices.LookUp()
-    if not AtAuctionHouse() then return end
+    if not Gate.Shown() then return end
     for itemID, entry in pairs(Saved()) do
         if not (entry.once and entry.time) then Ask(itemID, entry) end
     end
@@ -134,7 +132,7 @@ function Prices.Want(itemID, once)
     elseif not once then
         entry.once = nil
     end
-    if once and AtAuctionHouse() then
+    if once and Gate.Shown() then
         Ask(itemID, entry, true)
         ns.Auto.Kick()
     end
@@ -142,7 +140,7 @@ end
 
 -- some of this item was just bought: look its price up again, however recent
 function Prices.Renew(itemID)
-    if not (Saved()[itemID] and AtAuctionHouse()) then return end
+    if not (Saved()[itemID] and Gate.Shown()) then return end
     asked[itemID] = GetTime()
     ns.Auto.LookUpLater(itemID, true)
     ns.Auto.Kick()
@@ -246,6 +244,4 @@ local HANDLERS = {
     AUCTION_HOUSE_CLOSED = function() wipe(asked) end,
 }
 
-local events = CreateFrame("Frame")
-for event in pairs(HANDLERS) do events:RegisterEvent(event) end
-events:SetScript("OnEvent", function(_, event, ...) HANDLERS[event](...) end)
+ns.OnEvents(HANDLERS)

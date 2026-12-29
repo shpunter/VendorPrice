@@ -1,6 +1,6 @@
 // Builds the generated tables of this addon from the game's own data, as published by
-// wago.tools: Craft/Items.lua, Craft/Spells.lua, Craft/SkillUps.lua and
-// Disenchant/NoDisenchant.lua.
+// wago.tools: Craft/Items.lua, Craft/Spells.lua, Craft/Reagents.lua,
+// Craft/SkillUps.lua and Disenchant/NoDisenchant.lua.
 //
 // The game never loads this file. Run it when a new build of WoW Forever is out:
 //   node Tools/build_tables.js 1.60.1.71619
@@ -92,11 +92,11 @@ function write(name, lines) {
 }
 
 // entries: Map of ID -> text
-function writeEntries(name, header, variable, entries) {
+function writeEntries(name, header, variable, entries, what = "recipes") {
     const ids = [...entries.keys()].sort((a, b) => a - b);
     write(name, [...header, "local _, ns = ...", "", `ns.${variable} = {`,
         ...ids.map(id => `    [${id}] = "${entries.get(id)}",`), "}"]);
-    console.log(`  ${ids.length} recipes`);
+    console.log(`  ${ids.length} ${what}`);
 }
 
 function writeNoDisenchant(ids) {
@@ -147,8 +147,12 @@ function writeNoDisenchant(ids) {
     }
 
     const makes = new Map();       // spell -> the item it makes
-    for (const [spell, effect, item] of await load("SpellEffect", ["SpellID", "Effect", "EffectItemType"])) {
-        if (effect === CREATE_ITEM && items.has(item)) makes.set(spell, item);
+    const makesAny = new Map();    // the same for items of any quality: [item, how many]
+    for (const [spell, effect, item, count] of await load("SpellEffect",
+        ["SpellID", "Effect", "EffectItemType", "EffectBasePointsF"])) {
+        if (effect !== CREATE_ITEM) continue;
+        if (items.has(item)) makes.set(spell, item);
+        if (item > 0) makesAny.set(spell, [item, Math.max(1, count)]);
     }
 
     const reagents = new Map();    // spell -> [[item, count], ...]
@@ -180,11 +184,29 @@ function writeNoDisenchant(ids) {
     }
 
     const bySpell = new Map();
-    for (const [spell] of await load("SkillLineAbility", ["Spell"])) {
+    const abilities = await load("SkillLineAbility", ["Spell", "SkillLine"]);
+    const used = new Set();        // "skill item": the reagents of those recipes
+    for (const [spell, skill] of abilities) {
         if (!makes.has(spell) || !reagents.has(spell)) continue;
         const { slot } = items.get(makes.get(spell));
         if (slot === 0 || slot === AMMO) continue;
-        bySpell.set(spell, text(spell, reagents.get(spell).filter(([, count]) => count > 0)));
+        const list = reagents.get(spell).filter(([, count]) => count > 0);
+        bySpell.set(spell, text(spell, list));
+        for (const [item] of list) used.add(`${skill} ${item}`);
+    }
+
+    // what is made only once in hours or days is no way to get many of it
+    const slow = new Set();
+    for (const [spell, category, own] of await load("SpellCooldowns",
+        ["SpellID", "CategoryRecoveryTime", "RecoveryTime"])) {
+        if (category > 0 || own > 0) slow.add(spell);
+    }
+    const crafted = new Map();
+    for (const [spell, skill] of abilities.sort((a, b) => a[0] - b[0])) {
+        const [item, count] = makesAny.get(spell) || [];
+        if (!used.has(`${skill} ${item}`) || slow.has(spell) || !reagents.has(spell) || crafted.has(item)) continue;
+        const list = reagents.get(spell).filter(([, n]) => n > 0);
+        if (list.length) crafted.set(item, [spell, count, ...list.map(([id, n]) => `${id}:${n}`)].join(" "));
     }
 
     writeEntries("Craft/Items.lua", [
@@ -201,6 +223,13 @@ function writeNoDisenchant(ids) {
         `-- Generated from WoW Forever build ${build}, https://wago.tools/db2: SpellEffect,`,
         "-- SpellReagents, SkillLineAbility, ItemSparse",
     ], "RecipeSpells", bySpell);
+    writeEntries("Craft/Reagents.lua", [
+        "-- Reagents of the recipes in Spells.lua that the same profession makes itself, such as",
+        "-- cured hides. For each its item ID, then the spell that makes it, how many that makes,",
+        "-- then what it takes as item:count. Without those that have a cooldown (Mooncloth, ...).",
+        `-- Generated from WoW Forever build ${build}, https://wago.tools/db2: SpellEffect,`,
+        "-- SpellReagents, SkillLineAbility, SpellCooldowns",
+    ], "CraftedReagents", crafted, "reagents");
     writeEntries("Craft/SkillUps.lua", [
         "-- Up to what profession skill crafting still raises it, for every recipe item (patterns,",
         "-- plans, ...). For each its item ID, then the skill where the recipe turns yellow and",

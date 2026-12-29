@@ -14,10 +14,7 @@ local BAG_WAIT = 30       -- seconds from the loot to the item leaving the bags
 local before = {}         -- green to epic items in the bags at the cast: link, by GUID
 local cast = nil          -- the disenchant under way: { time, loot = { [itemID] = count } }
 
--- some values are hidden from addons, and can't even be compared
-local function Hidden(value)
-    return issecretvalue ~= nil and issecretvalue(value)
-end
+local Hidden = ns.IsHidden
 
 local function BagItems()
     local items = {}

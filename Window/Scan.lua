@@ -24,7 +24,7 @@ local Scan = {
     waiting = nil,    -- "query" or "more": waits for the auction house to accept queries
     sending = false,  -- set while the scan sends its own query
     pool = {},        -- browse results that may get a row, by item key
-    loading = 0,      -- items whose data the game is still loading
+    loads = { left = 0 },   -- of this scan: items whose data the game is still loading
 }
 ns.Scan = Scan
 
@@ -36,9 +36,10 @@ local asked = {}          -- items we already waited for once
 local function WaitForItem(itemID)
     if asked[itemID] then return end    -- once only, so a missing price can't loop
     asked[itemID] = true
-    Scan.loading = Scan.loading + 1
+    local loads = Scan.loads           -- each scan has its own, so late items don't count for the next
+    loads.left = loads.left + 1
     Item:CreateFromItemID(itemID):ContinueOnItemLoad(function()
-        Scan.loading = Scan.loading - 1
+        loads.left = loads.left - 1
         ns.RebuildSoon()
     end)
 end
@@ -46,7 +47,7 @@ end
 -- Is the scanned category ready to be listed? Not while item data is loading;
 -- some items never load, so it waits only a few seconds.
 function Scan.Settled()
-    return not Scan.ended or Scan.loading == 0 or GetTime() - Scan.ended > LOAD_WAIT
+    return not Scan.ended or Scan.loads.left == 0 or GetTime() - Scan.ended > LOAD_WAIT
 end
 
 -- Keeps the given browse results (a new page, or a whole new search) if they
@@ -202,6 +203,7 @@ function Scan.Start()
     ns.Auto.Cancel()
     Looks.Clear()                        -- a scan looks prices up afresh
     wipe(Scan.pool)
+    Scan.loads = { left = 0 }
     Scan.current, Scan.running = cat, true
     Scan.pages, Scan.done, Scan.ended = 0, false, nil
     ns.ScanStarted()

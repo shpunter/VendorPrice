@@ -11,7 +11,7 @@
 -- game's own list keeps showing what it did before.
 
 local _, ns = ...
-local Looks, Scan, Buyer, Auto, ui = ns.Looks, ns.Scan, ns.Buyer, ns.Auto, ns.ui
+local Looks, Scan, Gate, Auto, ui = ns.Looks, ns.Scan, ns.Gate, ns.Auto, ns.ui
 
 local PAGE_TIMEOUT = 10   -- seconds to wait for a page before asking again
 local LOOKUP_TIMEOUT = 5  -- the same for a lookup
@@ -235,7 +235,7 @@ end
 -- asking the auction house
 
 local function Allowed()
-    if not ns.Posting.MayLookUp() or ns.Posting.Busy() then return false end
+    if not Gate.MayLookUp() or ns.Posting.Busy() or ns.Hunter.Busy() then return false end
     if ui.frame and ui.frame:IsShown() and ns.ListPending() then return false end
     if Auto.Urgent() then return false end       -- prices on screen go first
     local browse = AuctionHouseFrame.BrowseResultsFrame
@@ -454,6 +454,4 @@ HANDLERS.AUCTION_HOUSE_SHOW = function()
     ns.RefreshMarks()
 end
 
-local events = CreateFrame("Frame")
-for event in pairs(HANDLERS) do events:RegisterEvent(event) end
-events:SetScript("OnEvent", function(_, event, ...) HANDLERS[event](...) end)
+ns.OnEvents(HANDLERS)

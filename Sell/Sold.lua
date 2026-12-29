@@ -1,7 +1,8 @@
--- Follows what became of the items you put up (Posted.lua): sold, partly sold, cancelled
+-- Follows what became of the items you put up (Records.lua): sold, partly sold, cancelled
 -- or run out. The game tells only while the auction house is open, and only about the
 -- character you play: its list of your auctions is asked for now and then. A single item
--- is also marked sold when the game's message about it comes, wherever you are.
+-- is also marked sold when the game's message about it comes, wherever you are. What ran
+-- out before the list was seen again is settled by the letters in your mailbox (Mail.lua).
 --
 -- A post gets: id (of its auction), seen (it was in the game's list), expires (time),
 -- sold (how many so far) and state: nil while it is up, or
@@ -14,7 +15,7 @@
 -- and soldBefore how many had sold before that day.
 
 local _, ns = ...
-local Buyer, Scan, MyPosts = ns.Buyer, ns.Scan, ns.MyPosts
+local Scan, Gate, MyPosts = ns.Scan, ns.Gate, ns.MyPosts
 
 local RENEW = 30          -- seconds until the game's list is asked for again
 local INTERVAL = 0.5      -- seconds between checks whether to ask
@@ -23,7 +24,6 @@ local CANCEL_WAIT = 10    -- seconds after which an auction still listed was not
 local SETTLE = 2          -- seconds until a new auction must be in the game's list
 local LONGEST = 48        -- hours an auction lasts at most
 
-local atAuctionHouse = false
 local asked = nil         -- when the list was last asked for, this visit
 local askSoon = false
 local askFirst = false    -- ask before anything else is sent, even during a scan
@@ -49,6 +49,8 @@ local function SetSold(post, sold)
     ns.NoteSale(post, (sold or 0) - (post.sold or 0))
     post.sold, post.soldDay = sold, today
 end
+
+ns.SetSold = SetSold
 
 function ns.SoldToday(post)
     if not post.sold or SoldDay(post) ~= Today() then return 0 end
@@ -127,6 +129,7 @@ local function Judge(post, entry, now)
         local sold = post.quantity - entry.active
         return nil, sold > 0 and sold or nil
     end
+    if post.returned then return post.state, post.sold end      -- the letters told (Mail.lua)
     if entry then return "sold", post.quantity end
     -- Not listed: it is gone, unless the list is older than the auction. Before its time
     -- is up it can only have sold, as cancelling is noticed.
@@ -159,33 +162,27 @@ end
 -- not while buying, scanning or putting things up, nor while an item is open to buy;
 -- the game's own list of your auctions asks by itself
 local function MayAsk()
-    local house = AuctionHouseFrame
-    if not (house and house:IsShown()) or not C_AuctionHouse.IsThrottledMessageSystemReady() then return false end
-    if Buyer.state ~= "idle" or Buyer.inFlight or Scan.Running() or ns.Posting.Busy() then return false end
-    for _, name in ipairs({ "ItemBuyFrame", "CommoditiesBuyFrame", "AuctionsFrame" }) do
-        if house[name] and house[name]:IsShown() then return false end
-    end
-    return true
+    if not Gate.MayLookUp() or ns.Posting.Busy() then return false end
+    local auctions = AuctionHouseFrame.AuctionsFrame
+    return not (auctions and auctions:IsShown()) and C_AuctionHouse.IsThrottledMessageSystemReady()
 end
 
 -- the same when the list can't wait: only buying goes before it
 local function MayAskFirst()
-    local house = AuctionHouseFrame
-    return house and house:IsShown() and Buyer.state == "idle" and not Buyer.inFlight
-        and C_AuctionHouse.IsThrottledMessageSystemReady()
+    return Gate.Open() and Gate.Shown() and Gate.NotBuying() and C_AuctionHouse.IsThrottledMessageSystemReady()
 end
 
 local function AskFirst()
-    if atAuctionHouse and askFirst and MayAskFirst() then C_AuctionHouse.QueryOwnedAuctions({}) end
+    if askFirst and MayAskFirst() then C_AuctionHouse.QueryOwnedAuctions({}) end
 end
 
 -- Scan.lua asks before each page: does your list, or a cancel, go first?
 function ns.ScanMustWait()
-    return atAuctionHouse and (askFirst or GetTime() < pressUntil)
+    return Gate.Open() and (askFirst or GetTime() < pressUntil)
 end
 
 local function Step()
-    if not atAuctionHouse then return end
+    if not Gate.Open() then return end
     if askFirst then return AskFirst() end
     if asked and not askSoon and time() - asked < RENEW then return end
     if MayAsk() then C_AuctionHouse.QueryOwnedAuctions({}) end
@@ -216,7 +213,7 @@ end)
 
 -- may a click on this post cancel it? Only while it is up and the auction house is open.
 function ns.CanCancel(post)
-    return atAuctionHouse and not post.state
+    return Gate.Open() and not post.state
 end
 
 -- A click on this post may come: everything else waits a moment, and the game's list is
@@ -299,23 +296,13 @@ local function OnNotification(kind, text, auctionID)
 end
 
 local HANDLERS = {
-    AUCTION_HOUSE_SHOW = function() atAuctionHouse, askFirst = true, true end,
-    AUCTION_HOUSE_CLOSED = function()
-        atAuctionHouse, asked, askFirst, pressUntil = false, nil, false, 0
-    end,
+    AUCTION_HOUSE_SHOW = function() askFirst = true end,
+    AUCTION_HOUSE_CLOSED = function() asked, askFirst, pressUntil = nil, false, 0 end,
     AUCTION_HOUSE_THROTTLED_SYSTEM_READY = AskFirst,
     OWNED_AUCTIONS_UPDATED = Check,
     AUCTION_CANCELED = function() askSoon = true end,
     AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION = OnNotification,
 }
 
-local frame = CreateFrame("Frame")
-for event in pairs(HANDLERS) do frame:RegisterEvent(event) end
-frame:SetScript("OnEvent", function(_, event, ...) HANDLERS[event](...) end)
-local elapsed = 0
-frame:SetScript("OnUpdate", function(_, passed)
-    elapsed = elapsed + passed
-    if elapsed < INTERVAL then return end
-    elapsed = 0
-    Step()
-end)
+local frame = ns.OnEvents(HANDLERS)
+ns.Every(frame, INTERVAL, Step)

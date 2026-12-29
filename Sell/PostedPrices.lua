@@ -5,7 +5,7 @@
 -- The prices are kept until you log out, so the list shows them anywhere.
 
 local _, ns = ...
-local Looks, Posting = ns.Looks, ns.Posting
+local Looks, Posting, Gate = ns.Looks, ns.Posting, ns.Gate
 
 local PostedPrices = {}
 ns.PostedPrices = PostedPrices
@@ -17,7 +17,6 @@ local prices = {}         -- by key: { time, price = copper, or nil if none is f
 local keys = setmetatable({}, { __mode = "k" })     -- by post: its item's key in `prices`
 local since = 0           -- prices from before this are looked up again
 local todo = false        -- may there be something to look up?
-local atAuctionHouse = false
 
 ---------------------------------------------------------------------------
 -- looking them up (Lookup.lua)
@@ -98,7 +97,7 @@ local lookup = ns.NewLookup({
     keepOffers = true,
     HasMore = function() return todo end,
     -- not while buying, scanning or putting things up, nor while an item is open to buy
-    MayLookUp = function() return Posting.MayLookUp() and not Posting.Busy() end,
+    MayLookUp = function() return Gate.MayLookUp() and not Posting.Busy() and not ns.Hunter.Busy() end,
     Next = NextLookup,
     OnFound = Changed,
     OnFailed = Changed,
@@ -106,7 +105,7 @@ local lookup = ns.NewLookup({
 
 -- The background lookups (Auto.lua) ask before each one. True: one of ours was sent.
 function PostedPrices.TakeTurn()
-    return atAuctionHouse and lookup.Step()
+    return Gate.Open() and lookup.Step()
 end
 
 ---------------------------------------------------------------------------
@@ -140,18 +139,16 @@ end
 
 -- may prices still come?
 function PostedPrices.Active()
-    return atAuctionHouse
+    return Gate.Open()
 end
 
 ---------------------------------------------------------------------------
 -- events
 
 local HANDLERS = {
-    AUCTION_HOUSE_SHOW = function()
-        atAuctionHouse, since, todo = true, GetTime(), true
-    end,
+    AUCTION_HOUSE_SHOW = function() since, todo = GetTime(), true end,
     AUCTION_HOUSE_CLOSED = function()
-        atAuctionHouse, todo, lookup.current = false, false, nil
+        todo, lookup.current = false, nil
         ns.RefreshPostedPrices()
     end,
     OWNED_AUCTIONS_UPDATED = function() todo = true end,
@@ -161,13 +158,7 @@ local HANDLERS = {
     ITEM_SEARCH_RESULTS_ADDED = lookup.ItemResults,
 }
 
-local frame = CreateFrame("Frame")
-for event in pairs(HANDLERS) do frame:RegisterEvent(event) end
-frame:SetScript("OnEvent", function(_, event, ...) HANDLERS[event](...) end)
-local elapsed = 0
-frame:SetScript("OnUpdate", function(_, passed)
-    elapsed = elapsed + passed
-    if elapsed < INTERVAL then return end
-    elapsed = 0
-    if atAuctionHouse then lookup.Step() end
+local frame = ns.OnEvents(HANDLERS)
+ns.Every(frame, INTERVAL, function()
+    if Gate.Open() then lookup.Step() end
 end)

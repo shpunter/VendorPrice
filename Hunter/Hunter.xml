@@ -1,0 +1,184 @@
+<Ui xmlns="http://www.blizzard.com/wow/ui/">
+    <!-- one price of an item hunted, drawn as in the auction house's own list: how much
+         cheaper it is than the line below, price for one, units.
+         Only to read: it takes no clicks.
+         As high as makes MAX_TIERS (Hunter.lua) of them fill the 144 of the list -->
+    <Frame name="AuctionMagicHunterPriceTemplate" virtual="true">
+        <Size y="16"/>
+        <Layers>
+            <Layer level="BACKGROUND">
+                <Texture parentKey="Stripe" atlas="auctionhouse-rowstripe-1" setAllPoints="true"/>
+            </Layer>
+            <Layer level="ARTWORK">
+                <FontString parentKey="Quantity" inherits="GameFontHighlightSmall" justifyH="RIGHT" wordwrap="false">
+                    <Size x="34" y="14"/>
+                    <Anchors>
+                        <Anchor point="RIGHT" x="-6" y="0"/>
+                    </Anchors>
+                </FontString>
+                <!-- one place per coin, so they line up from line to line -->
+                <FontString parentKey="Gold" inherits="GameFontHighlightSmall" justifyH="RIGHT" wordwrap="false">
+                    <Anchors>
+                        <Anchor point="RIGHT" x="-94" y="0"/>
+                    </Anchors>
+                </FontString>
+                <FontString parentKey="Silver" inherits="GameFontHighlightSmall" justifyH="RIGHT" wordwrap="false">
+                    <Anchors>
+                        <Anchor point="RIGHT" x="-68" y="0"/>
+                    </Anchors>
+                </FontString>
+                <FontString parentKey="Copper" inherits="GameFontHighlightSmall" justifyH="RIGHT" wordwrap="false">
+                    <Anchors>
+                        <Anchor point="RIGHT" x="-42" y="0"/>
+                    </Anchors>
+                </FontString>
+            </Layer>
+            <Layer level="OVERLAY">
+                <!-- on what the quantity typed buys -->
+                <Texture parentKey="Selected" atlas="auctionhouse-ui-row-select" alphaMode="ADD" alpha="0.25" setAllPoints="true" hidden="true"/>
+            </Layer>
+            <Layer level="OVERLAY" textureSubLevel="1">
+                <!-- over that, which would tint it -->
+                <!-- only two coins: from one gold on they are gold and silver (Card.lua) -->
+                <FontString parentKey="ChangeLarge" inherits="GameFontHighlightSmall" justifyH="RIGHT" wordwrap="false">
+                    <Anchors>
+                        <Anchor point="RIGHT" x="-152" y="0"/>
+                    </Anchors>
+                    <Color r="0.8" g="0.8" b="0.8"/>
+                </FontString>
+                <FontString parentKey="ChangeSmall" inherits="GameFontHighlightSmall" justifyH="RIGHT" wordwrap="false">
+                    <Anchors>
+                        <Anchor point="RIGHT" x="-126" y="0"/>
+                    </Anchors>
+                    <Color r="0.8" g="0.8" b="0.8"/>
+                </FontString>
+            </Layer>
+        </Layers>
+    </Frame>
+
+    <!-- one item hunted: at the left what the game's page of a commodity shows, at the right its prices (Card.lua adds the list).
+         As high as makes three of them fit in the window; Window.lua knows both sizes -->
+    <Frame name="AuctionMagicHunterItemTemplate" virtual="true">
+        <Size x="375" y="156"/>
+        <Frames>
+            <Frame parentKey="Display" inherits="InsetFrameTemplate">
+                <Size x="184" y="152"/>
+                <Anchors>
+                    <Anchor point="TOPLEFT" x="0" y="-2"/>
+                </Anchors>
+                <Layers>
+                    <Layer level="BACKGROUND">
+                        <Texture parentKey="Art" atlas="auctionhouse-background-buy-commodities">
+                            <Anchors>
+                                <Anchor point="TOPLEFT" x="3" y="-3"/>
+                                <Anchor point="BOTTOMRIGHT" x="-3" y="3"/>
+                            </Anchors>
+                        </Texture>
+                    </Layer>
+                    <Layer level="ARTWORK">
+                        <Texture parentKey="Icon">
+                            <Size x="26" y="26"/>
+                            <Anchors>
+                                <Anchor point="TOPLEFT" x="8" y="-7.7"/>
+                            </Anchors>
+                        </Texture>
+                        <FontString parentKey="Name" inherits="GameFontHighlight" justifyH="LEFT" wordwrap="false">
+                            <Anchors>
+                                <Anchor point="TOPLEFT" relativeKey="$parent.Icon" relativePoint="TOPRIGHT" x="7" y="0"/>
+                                <Anchor point="RIGHT" x="-28" y="0"/>
+                            </Anchors>
+                        </FontString>
+                        <FontString parentKey="Available" inherits="GameFontNormalSmall" justifyH="LEFT" wordwrap="false">
+                            <Anchors>
+                                <Anchor point="BOTTOMLEFT" relativeKey="$parent.Icon" relativePoint="BOTTOMRIGHT" x="7" y="0"/>
+                                <Anchor point="RIGHT" x="-10" y="0"/>
+                            </Anchors>
+                        </FontString>
+                        <FontString parentKey="QuantityLabel" inherits="GameFontNormalSmall" justifyH="LEFT" wordwrap="false">
+                            <Size x="54" y="14"/>
+                            <Anchors>
+                                <Anchor point="TOPLEFT" x="8" y="-48.5"/>
+                            </Anchors>
+                        </FontString>
+                        <!-- Card.lua adds the prices next to these four, and the boxes for the sweet price -->
+                        <FontString parentKey="UnitLabel" inherits="GameFontNormalSmall" justifyH="LEFT" wordwrap="false">
+                            <Size x="54" y="14"/>
+                            <Anchors>
+                                <Anchor point="TOPLEFT" x="8" y="-77.5"/>
+                            </Anchors>
+                        </FontString>
+                        <FontString parentKey="TotalLabel" inherits="GameFontNormalSmall" justifyH="LEFT" wordwrap="false">
+                            <Size x="54" y="14"/>
+                            <Anchors>
+                                <Anchor point="TOPLEFT" x="8" y="-95"/>
+                            </Anchors>
+                        </FontString>
+                        <FontString parentKey="SweetLabel" inherits="GameFontNormalSmall" justifyH="LEFT" wordwrap="false">
+                            <Size x="36" y="14"/>
+                            <Anchors>
+                                <Anchor point="TOPLEFT" x="26" y="-115"/>
+                            </Anchors>
+                        </FontString>
+                        <FontString parentKey="DifferenceLabel" inherits="GameFontNormalSmall" justifyH="LEFT" wordwrap="false">
+                            <Size x="54" y="14"/>
+                            <Anchors>
+                                <Anchor point="TOPLEFT" x="8" y="-133"/>
+                            </Anchors>
+                        </FontString>
+                    </Layer>
+                </Layers>
+                <Frames>
+                    <!-- over the icon and the name: the item's tooltip -->
+                    <Button parentKey="Item">
+                        <Size x="150" y="28"/>
+                        <Anchors>
+                            <Anchor point="TOPLEFT" x="6" y="-7"/>
+                        </Anchors>
+                    </Button>
+                    <Button parentKey="Remove" inherits="UIPanelCloseButton">
+                        <Size x="18" y="18"/>
+                        <Anchors>
+                            <Anchor point="TOPRIGHT" x="-5" y="-6"/>
+                        </Anchors>
+                    </Button>
+                    <!-- the bottom of the box is empty, so it is lowered to be level with Buy, which is as high as what shows of it -->
+                    <EditBox parentKey="Quantity" inherits="LargeInputBoxTemplate" autoFocus="false" numeric="true" letters="6" scale="0.7">
+                        <Size x="72" y="33"/>
+                        <Anchors>
+                            <Anchor point="LEFT" relativeKey="$parent.QuantityLabel" relativePoint="RIGHT" x="4.1" y="-2.7"/>
+                        </Anchors>
+                    </EditBox>
+                    <Button parentKey="Buy" inherits="UIPanelButtonTemplate">
+                        <Size x="60" y="22.6"/>
+                        <Anchors>
+                            <Anchor point="TOPLEFT" x="118" y="-44.2"/>
+                        </Anchors>
+                    </Button>
+                </Frames>
+            </Frame>
+            <Frame parentKey="Prices" inherits="InsetFrameTemplate">
+                <Anchors>
+                    <Anchor point="TOPLEFT" relativeKey="$parent.Display" relativePoint="TOPRIGHT" x="1" y="0"/>
+                    <Anchor point="BOTTOMRIGHT" x="0" y="2"/>
+                </Anchors>
+                <Layers>
+                    <Layer level="BACKGROUND">
+                        <Texture parentKey="Art" atlas="auctionhouse-background-buy-commodities-market">
+                            <Anchors>
+                                <Anchor point="TOPLEFT" x="3" y="-3"/>
+                                <Anchor point="BOTTOMRIGHT" x="-3" y="3"/>
+                            </Anchors>
+                        </Texture>
+                    </Layer>
+                    <Layer level="OVERLAY">
+                        <FontString parentKey="Empty" inherits="GameFontDisableSmall">
+                            <Anchors>
+                                <Anchor point="CENTER"/>
+                            </Anchors>
+                        </FontString>
+                    </Layer>
+                </Layers>
+            </Frame>
+        </Frames>
+    </Frame>
+</Ui>

@@ -1,9 +1,10 @@
 ## Interface: 16001
 ## Title: Auction Magic
-## Notes: Finds auctions worth buying to sell to a vendor or to disenchant, and shows vendor prices and what crafting and disenchanting an item brings. Also buys reagents, posts bag items and compares your auctions with the lowest prices, and lists what you put up, what you bought and when the money for your sales arrives (/amposted). A dot marks the categories with the best returns. A small box always shows your profit of today (/amprofit), and a short notice shows what just sold.
+## Notes: Finds auctions worth buying to sell to a vendor or to disenchant, and shows vendor prices and what crafting and disenchanting an item brings. Also buys reagents, posts bag items and compares your auctions with the lowest prices, and lists what you put up, what you bought and when the money for your sales arrives (/amposted). The Hunter window follows the prices of items you choose and buys them. A dot marks the categories with the best returns. A small box always shows your profit of today (/amprofit), and a short notice shows what just sold.
 ## Version: 1.3
-## SavedVariables: AuctionMagicUnsellable, AuctionMagicLimit, AuctionMagicMinProfit, AuctionMagicSort, AuctionMagicDisenchants, AuctionMagicPrices, AuctionMagicMerchants, AuctionMagicPosted, AuctionMagicBought, AuctionMagicProfitBox
+## SavedVariables: AuctionMagicUnsellable, AuctionMagicLimit, AuctionMagicMinProfit, AuctionMagicSort, AuctionMagicDisenchants, AuctionMagicPrices, AuctionMagicMerchants, AuctionMagicPosted, AuctionMagicBought, AuctionMagicMails, AuctionMagicMailsSince, AuctionMagicProfitBox, AuctionMagicHunted
 Core.lua
+Gate.lua
 Learn.lua
 Tooltip.lua
 Totals.lua
@@ -21,6 +22,7 @@ Window\Looks.lua
 Window\Scan.lua
 Window\Rows.lua
 Window\Buyer.lua
+Window\Spending.lua
 Window\Auto.lua
 Window\Sweep.lua
 Window\Marks.lua
@@ -32,9 +34,12 @@ Window\Window.lua
 Craft\Prices.lua
 Craft\Items.lua
 Craft\Spells.lua
+Craft\Reagents.lua
 Craft\Recipes.lua
 Craft\List.lua
 Craft\Trainer.lua
+Craft\Page.lua
+Craft\Blocks.lua
 Craft\Form.lua
 Craft\Buy.lua
 Craft\Tooltip.lua
@@ -47,6 +52,9 @@ Lookup\Lookup.lua
 Owned\Lowest.lua
 Owned\Lowest.xml
 Sell\Post.lua
+Sell\Cut.lua
+Sell\Records.lua
+Sell\Profit.lua
 Sell\Posted.lua
 Sell\PostedPrices.lua
 Sell\Posted.xml
@@ -54,4 +62,10 @@ Sell\ProfitBox.lua
 Sell\SoldToast.lua
 Sell\Sold.lua
 Sell\Arriving.lua
+Sell\Mail.lua
 Buy\Bought.lua
+Hunter\Hunter.lua
+Hunter\Hunter.xml
+Hunter\Card.lua
+Hunter\Window.lua
+Hunter\Reagents.lua

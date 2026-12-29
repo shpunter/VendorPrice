@@ -17,10 +17,7 @@ local marks = setmetatable({}, { __mode = "k" })   -- by row: { icon, spend, pro
 local scrollBox
 
 -- the game's coin icons, as small as the text
-local function Coin(name)
-    return string.format("|TInterface\\MoneyFrame\\UI-%sIcon:%d:%d:1:0|t", name, FONT, FONT)
-end
-local COINS = { Coin("Copper"), Coin("Silver"), Coin("Gold") }
+local COIN_ICON = "|TInterface\\MoneyFrame\\UI-%sIcon:" .. FONT .. ":" .. FONT .. ":1:0|t"
 
 local function NewText(row)
     local text = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
@@ -36,7 +33,7 @@ end
 -- own, so the coins line up from row to row; the others hang on the copper
 local function NewMoney(row, texts)
     local money = {}
-    for i = 1, #COINS do
+    for i = 1, 3 do
         money[i] = NewText(row)
         if i > 1 then money[i]:SetPoint("RIGHT", money[1], "RIGHT", -(i - 1) * COIN, 0) end
         texts[#texts + 1] = money[i]
@@ -44,23 +41,11 @@ local function NewMoney(row, texts)
     return money
 end
 
--- From the largest coin it has on, all are shown, even if 0. `sign` goes before the
--- first; `copper` nil: unknown.
+-- `sign` goes before the first coin; `copper` nil: unknown.
 local function SetMoney(money, copper, sign, r, g, b)
-    for _, text in ipairs(money) do
-        text:SetText("")
-        text:SetTextColor(r, g, b)
-    end
-    if not copper then
-        money[1]:SetText("|cff808080?|r")
-        return
-    end
-    copper = math.floor(copper + 0.5)
-    local first = copper >= 10000 and 3 or copper >= 100 and 2 or 1
-    local numbers = { copper % 100, math.floor(copper / 100) % 100, math.floor(copper / 10000) }
-    for i = 1, first do
-        money[i]:SetText((i == first and sign or "") .. numbers[i] .. COINS[i])
-    end
+    for _, text in ipairs(money) do text:SetTextColor(r, g, b) end
+    ns.SetCoins(money[3], money[2], money[1], copper and math.floor(copper + 0.5), sign, COIN_ICON)
+    if not copper then money[1]:SetText("|cff808080?|r") end
 end
 
 local function Mark(row)

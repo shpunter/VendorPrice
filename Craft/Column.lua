@@ -25,20 +25,14 @@ hooksecurefunc(ns, "CraftPricesChanged", Repaint)
 -- one cell (template in Column.xml)
 
 -- gold, silver and copper each have their own place, so the coins line up from
--- row to row; from one gold on without the copper
+-- row to row
 local function ShowProfit(cell, profit)
     local copper = math.floor(math.abs(profit) + 0.5)
-    if copper >= 10000 then copper = math.floor(copper / 100) * 100 end
     local loss = profit < 0 and copper > 0
-    local color, sign = loss and "|cffff4040" or "|cff1aff1a", loss and "-" or "+"
-    local function Part(text, amount, needed)
-        if amount == 0 and not needed then return text:SetText("") end
-        text:SetText(color .. sign .. ns.Money(amount) .. "|r")
-        sign = ""                                    -- only before the first coin
+    for _, text in ipairs({ cell.Gold, cell.Silver, cell.Copper }) do
+        if loss then text:SetTextColor(1, 0.25, 0.25) else text:SetTextColor(0.1, 1, 0.1) end
     end
-    Part(cell.Gold, copper - copper % 10000)
-    Part(cell.Silver, copper % 10000 - copper % 100)
-    Part(cell.Copper, copper % 100, copper == 0)
+    ns.SetCoins(cell.Gold, cell.Silver, cell.Copper, copper, loss and "-" or "+")
 end
 
 -- something else than an amount, at the right edge
@@ -50,7 +44,9 @@ end
 
 local function StillToCome(f)
     for _, reagent in ipairs(f.recipe.reagents) do
-        if Prices.NeverSeen(reagent[1]) then return true end
+        for _, itemID in ipairs(Recipes.Sources(reagent[1])) do
+            if Prices.NeverSeen(itemID) then return true end
+        end
     end
     for _, o in ipairs(f.outcomes) do
         if Prices.NeverSeen(o[1]) then return true end

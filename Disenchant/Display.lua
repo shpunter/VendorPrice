@@ -9,11 +9,8 @@ local Average = Disenchant.Average
 local RARE = 1            -- outcomes below this chance (%) are only in the tooltip
 local LINES = 2           -- materials shown in the column; the tooltip has them all
 
--- without the copper once there is silver, so a range fits its column
-local function Short(copper)
-    if copper >= 100 then copper = math.floor(copper / 100) * 100 end
-    return ns.Money(copper)
-end
+-- so a range fits its column
+local function Short(copper) return ns.Money(copper, true) end
 
 -- what one outcome sells for, written by `format`: a range if its count varies
 local function MoneyText(outcome, format)
