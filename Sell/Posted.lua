@@ -1,5 +1,4 @@
--- Remembers every item you put up for auction, whether with "Auction all" (Post.lua) or
--- in the game's own Sell tab, and lists them in a window at the top left of the
+-- Lists what you put up for auction (Records.lua) in a window at the top left of the
 -- screen. Its tab "Sells" has first what is still up, the most undercut on top, then
 -- faded what sold and what ran out (Sold.lua), the latest first, with a line between
 -- these groups; what you cancelled is not listed; "Buys" has what you bought (Buy\Bought.lua);
@@ -14,62 +13,16 @@
 -- "Cheaper/Others" is how many units others offer for less than you, and for the same.
 
 local _, ns = ...
+local ActiveAndSold, Selling = ns.ActiveAndSold, ns.Selling
 
 local WIDTH, ROWS, ROW_HEIGHT = 850, 15, 22
 local TOP_HEIGHT, BOTTOM_HEIGHT = 48, 24     -- the title and headers; the footer
 local TAB_LEFT = 90        -- the tabs hang below, right of the auction house's portrait
 
--- Saved per account, the oldest first: { time, link, quantity, price (for one, copper),
--- bid = true if it is only a starting bid, character, expires (time) }, and what Sold.lua
--- and PostedPrices.lua (itemKey) add. Always read it through the
--- global: the saved copy replaces this table when it loads.
-AuctionMagicPosted = AuctionMagicPosted or {}
-
-local pending = nil       -- put up last, until the game says that the auction is there
 local window
 local view                -- the tab shown, one of VIEWS
-local HOURS = { 2, 24, 48 }     -- by the duration chosen; corrected by Sold.lua
 local RENEW = 5           -- seconds until the tab "Money" is filled again, as time passes
 local FADED = 0.5         -- opacity of what is over; the colors stay, as gray blends into the window
-ns.KEPT = 0.95             -- what the auction house's cut leaves of a sale
-
----------------------------------------------------------------------------
--- remembering
-
-function ns.Character()
-    local name, realm = UnitName("player"), GetRealmName()
-    return realm and realm ~= "" and name .. "-" .. realm or name     -- not every client has realms
-end
-
--- the saved records of the character you play, the oldest first; the lists show only those
-function ns.Mine(records)
-    local mine, me = {}, ns.Character()
-    for _, record in ipairs(records) do
-        -- the first ones were saved with an empty realm
-        if record.character:gsub("%-$", "") == me then mine[#mine + 1] = record end
-    end
-    return mine
-end
-
-function ns.MyPosts()
-    return ns.Mine(AuctionMagicPosted)
-end
-
-local function Sent(location, duration, quantity, bid, buyout)
-    local link = location and C_Item.DoesItemExist(location) and C_Item.GetItemLink(location)
-    pending = link and {
-        link = link, quantity = quantity, price = buyout or bid, bid = not buyout or nil,
-        character = ns.Character(),
-        hours = HOURS[duration],
-    }
-end
-
-hooksecurefunc(C_AuctionHouse, "PostCommodity", function(location, duration, quantity, price)
-    Sent(location, duration, quantity, nil, price)
-end)
-hooksecurefunc(C_AuctionHouse, "PostItem", function(location, duration, quantity, bid, buyout)
-    Sent(location, duration, quantity, bid, buyout)
-end)
 
 ---------------------------------------------------------------------------
 -- the tab "Sells"
@@ -114,7 +67,7 @@ local function PostTooltip(post)
         GameTooltip:AddDoubleLine("Sold", ("%d of %d"):format(post.sold or 0, post.quantity), 1, 1, 1, 1, 1, 1)
     end
     if post.selling and not post.state then
-        GameTooltip:AddLine("Some sold; how many shows at the auction house.", 1, 1, 1)
+        GameTooltip:AddLine("Maybe more sold; the auction house or your mail tells.", 1, 1, 1)
     end
     if post.changed then GameTooltip:AddDoubleLine("Noticed", When(post.changed), 1, 1, 1, 1, 1, 1) end
     if ns.CanCancel(post) then
@@ -132,17 +85,6 @@ end
 
 local function Rank(post)
     return not post.state and 1 or post.state == "sold" and 2 or 3
-end
-
--- a stack sold in part counts for both; what was cancelled or ended, for neither
-local function ActiveAndSold(posts)
-    local active, sold = 0, 0
-    for _, post in ipairs(posts) do
-        local price, units = post.price or 0, post.sold or 0
-        sold = sold + price * units
-        if not post.state then active = active + price * (post.quantity - units) end
-    end
-    return active, sold
 end
 
 -- How far the lowest price is from yours, by post, as the list was last sorted; false if
@@ -216,14 +158,6 @@ end
 ---------------------------------------------------------------------------
 -- the tab "Money"
 
--- did some sell, but it is not yet known how many?
-local function Selling(posts)
-    for _, post in ipairs(posts) do
-        if post.selling and not post.state then return true end
-    end
-    return false
-end
-
 local function MoneyRows()
     local lines, total = ns.ArrivalLines()
     return lines, ("|cffffd100You have:|r %s    |cff20ff20Arriving:|r %s%s"):format(ns.Money(GetMoney()),
@@ -254,40 +188,6 @@ local function MoneyTooltip(line)
     end
     GameTooltip:AddLine("Sales less the auction house's cut, by mail an hour after each. Returned deposits come on top.",
         0.5, 0.5, 0.5, true)
-end
-
----------------------------------------------------------------------------
--- the profit: of all time at the left of the footer in all tabs, of today in the box
--- (ProfitBox.lua)
-
--- What sold brought in after the auction house's cut, less all you spent; and the same
--- if what is still up sells too. Third: true if more sold, but not yet known how many.
-function ns.Profits()
-    local posts = ns.MyPosts()
-    local active, sold = ActiveAndSold(posts)
-    local spent = 0
-    for _, purchase in ipairs(ns.MyPurchases()) do spent = spent + (purchase.total or 0) end
-    return math.floor(sold * ns.KEPT + 0.5) - spent, math.floor((sold + active) * ns.KEPT + 0.5) - spent, Selling(posts)
-end
-
--- The same for today: what sold today, less what you spent today; and if all that is
--- still up sells too, whenever you put it up.
-function ns.ProfitsToday()
-    local posts, sold, spent = ns.MyPosts(), 0, 0
-    for _, post in ipairs(posts) do sold = sold + (post.price or 0) * ns.SoldToday(post) end
-    for _, purchase in ipairs(ns.MyPurchases()) do
-        if ns.IsToday(purchase.time) then spent = spent + (purchase.total or 0) end
-    end
-    local active = ActiveAndSold(posts)
-    return math.floor(sold * ns.KEPT + 0.5) - spent, math.floor((sold + active) * ns.KEPT + 0.5) - spent
-end
-
--- green for a profit, red with a minus for a loss
--- `more`: some sales are not in it yet
-function ns.ProfitText(label, copper, more)
-    local money = ns.Money(math.abs(copper))
-    return ("|cffffd100%s:|r %s%s|r%s"):format(label, copper < 0 and "|cffff4040-" or "|cff20ff20", money,
-        more and " |cff20ff20+?|r" or "")
 end
 
 ---------------------------------------------------------------------------
@@ -407,7 +307,7 @@ local function Fill(sortAgain)
     window.Totals:SetText(totals)
     local earned, potential, selling = ns.Profits()
     window.Earned:SetText(ns.ProfitText("Profit", earned, selling))
-    window.Potential:SetText(ns.ProfitText("Potential", potential))
+    window.Potential:SetText(ns.ProfitText("With auctions", potential))
     window.ScrollBox:SetDataProvider(CreateDataProvider(rows), ScrollBoxConstants.RetainScrollPosition)
     window:SetTitle(#rows > 0 and not view.Paint and ("%s (%d)"):format(view.title, #rows) or view.title)
     window.TimeHeader:SetText(view.time)
@@ -573,19 +473,6 @@ local HANDLERS = {
     AUCTION_HOUSE_SHOW = function()
         if window then window:Hide() end
     end,
-    -- A post that is refused, or not confirmed, never gets here; the next one replaces it.
-    AUCTION_HOUSE_AUCTION_CREATED = function(auctionID)
-        if not pending then return end
-        pending.time = time()
-        pending.id = auctionID ~= 0 and auctionID or nil
-        pending.expires = pending.hours and pending.time + pending.hours * 3600
-        pending.hours = nil
-        table.insert(AuctionMagicPosted, pending)
-        pending = nil
-        ns.RefreshPosted()
-    end,
 }
 
-local events = CreateFrame("Frame")
-for event in pairs(HANDLERS) do events:RegisterEvent(event) end
-events:SetScript("OnEvent", function(_, event, ...) HANDLERS[event](...) end)
+ns.OnEvents(HANDLERS)

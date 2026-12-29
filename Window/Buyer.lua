@@ -9,8 +9,12 @@
 -- which it accepts any time. So the press asks for the price, and the purchase is
 -- confirmed as soon as a price comes that is no higher than the one shown.
 --
--- The reagents of a recipe (Craft\Buy.lua) are bought the same way, but whatever they
--- are worth. Their purchases have a `recipeID`.
+-- What you chose yourself is bought the same way, but whatever it is worth: `chosen` is set
+-- on those purchases. They are the reagents of a recipe (Craft\Buy.lua), which have a
+-- `recipeID`, and the items you hunt (Hunter\Hunter.lua), which have a `hunt`.
+--
+-- What it costs, the spending limit and the bids the game refuses are in Spending.lua,
+-- which adds its functions to the same table.
 
 local _, ns = ...
 local Looks, ui = ns.Looks, ns.ui
@@ -71,6 +75,7 @@ end
 -- the auction house closed: its search results are gone too
 function Buyer.Closed()
     Buyer.Reset()
+    Buyer.ForgetBids()
     searched, loaded = nil, nil
     Buyer.visitSpent = 0
 end
@@ -79,53 +84,6 @@ function Buyer.Stop()
     Buyer.Reset()
     ns.Print("buying stopped.")
     ns.Auto.Kick()            -- lookups waited for the purchase
-end
-
----------------------------------------------------------------------------
--- money
-
--- Purchases just made that the game hasn't taken from your money yet: it
--- does so a moment later, when your money changes. A purchase that fails
--- never takes it, so the count is also dropped after a few seconds.
-local SPENT_TTL = 5
-Buyer.spent, Buyer.spentAt = 0, 0
-
-local moneyEvents = CreateFrame("Frame")
-moneyEvents:RegisterEvent("PLAYER_MONEY")
-moneyEvents:SetScript("OnEvent", function() Buyer.spent = 0 end)
-
-local function Spend(amount)
-    if GetTime() - Buyer.spentAt > SPENT_TTL then Buyer.spent = 0 end
-    Buyer.spent, Buyer.spentAt = Buyer.spent + amount, GetTime()
-    Buyer.visitSpent = Buyer.visitSpent + amount
-end
-
--- The spending limit (AuctionMagicLimit, saved, in copper; nil: none) is for
--- everything bought through this addon in one visit to the auction house.
-Buyer.visitSpent = 0
-
--- what the limit still allows, or nil without one
-function Buyer.LimitLeft()
-    return AuctionMagicLimit and math.max(0, AuctionMagicLimit - Buyer.visitSpent) or nil
-end
-
--- money left for the next purchase
-function Buyer.Money()
-    if GetTime() - Buyer.spentAt > SPENT_TTL then Buyer.spent = 0 end
-    local own = math.max(0, GetMoney() - Buyer.spent)
-    local limit = Buyer.LimitLeft()
-    return limit and math.min(own, limit) or own
-end
-
--- whether the limit, not your money, is what stops a purchase
-local function Limited()
-    local limit = Buyer.LimitLeft()
-    return limit ~= nil and limit < GetMoney() - Buyer.spent
-end
-
-local function WarnNothingFits()
-    ns.Warn(Limited() and "your spending limit doesn't allow anything left on the list."
-        or "not enough money for anything left on the list.")
 end
 
 ---------------------------------------------------------------------------
@@ -152,7 +110,7 @@ local function FitToMoney(money)
             return true, true
         end
         -- not even one: try the next
-        if not Limited() then
+        if not Buyer.Limited() then
             ns.Warn(string.format("not enough money for %s (%s); skipped.", e.name or "the item", ns.Money(e.price)))
         end
         table.remove(queue, 1)
@@ -162,7 +120,18 @@ end
 
 local PRICE_TIMEOUT = 5   -- seconds to wait for an answer
 local BUSY_TIMEOUT = 15   -- seconds the auction house may refuse all requests
-local SkipUnpriced
+local SearchForNext, SkipUnpriced
+local searches = 0        -- how often the next item auction's search was sent again
+
+-- restarts the wait for search results; one that runs out searches again, or gives up
+local function AwaitResults()
+    Buyer.token = Buyer.token + 1
+    local token = Buyer.token
+    C_Timer.After(PRICE_TIMEOUT, function()
+        if Buyer.token ~= token or Buyer.state ~= "pricing" then return end
+        if searches < 1 then SearchForNext(searches + 1) else SkipUnpriced() end
+    end)
+end
 
 -- the auction house accepts no requests at all: don't wait forever
 local function GiveUp()
@@ -174,7 +143,7 @@ end
 -- item. That needs no press, so it is searched for as soon as it is next. The
 -- request waits while the auction house is throttled, and is sent once more if
 -- no answer comes; then the purchase is skipped.
-local function SearchForNext(tries, since)
+function SearchForNext(tries, since)
     local entry = Buyer.queue[1]
     if Buyer.state ~= "pricing" or not entry or entry.commodity then return end
     Buyer.token = Buyer.token + 1
@@ -189,11 +158,15 @@ local function SearchForNext(tries, since)
         return
     end
     Buyer.waitPrice = false
+    searches = tries
     C_AuctionHouse.SendSearchQuery(entry.itemKey, Looks.SORTS, true)
-    C_Timer.After(PRICE_TIMEOUT, function()
-        if Buyer.token ~= token or Buyer.state ~= "pricing" then return end
-        if tries < 1 then SearchForNext(tries + 1) else SkipUnpriced() end
-    end)
+    AwaitResults()
+end
+
+-- Can a press bid on it? Its item's results must be loaded; of what you chose, only the
+-- pages up to the auction wanted are, so the next one may be missing.
+local function Loaded(entry)
+    return loaded == entry.keyID and (not entry.chosen or Looks.HasAuction(entry.itemKey, entry.auctionID))
 end
 
 -- gets the next purchase ready, as far as that goes without a press
@@ -201,7 +174,7 @@ local function Prepare()
     local entry = Buyer.queue[1]
     if Buyer.state ~= "ready" or not entry then return end
     if entry.commodity then return end           -- the press asks for its price
-    if loaded == entry.keyID then return end     -- its item's results are loaded: a press bids
+    if Loaded(entry) then return end             -- a press bids
     Buyer.state = "pricing"
     SearchForNext(0)
 end
@@ -238,7 +211,7 @@ end
 
 local function EnterReady()
     if not FitToMoney() then
-        WarnNothingFits()
+        Buyer.WarnNothingFits()
         return Buyer.Reset()
     end
     Buyer.state = "ready"
@@ -252,7 +225,7 @@ local function Landed()
     Buyer.inFlight, Buyer.flightEntry = false, nil
     Prepare()
     ns.UpdateBuyButton()
-    if entry and entry.recipeID then ns.Prices.Renew(entry.itemID) end
+    if entry and entry.chosen then ns.Prices.Renew(entry.itemID) end
 end
 
 -- take what was just bought out of its lookup, so the row stays true
@@ -281,7 +254,8 @@ local function ForgetBought(entry)
 end
 
 local function AfterPurchase(bought)
-    local reagent = Buyer.queue[1] and Buyer.queue[1].recipeID
+    local entry = Buyer.queue[1]
+    if entry and entry.hunt then ns.Hunter.Settled(entry, bought) end
     if bought then
         ForgetBought(Buyer.queue[1])
         Buyer.boughtAt = GetTime()
@@ -289,7 +263,8 @@ local function AfterPurchase(bought)
     table.remove(Buyer.queue, 1)
     if #Buyer.queue == 0 then
         if bought then
-            ns.Print(reagent and "done buying reagents; they are in your mailbox." or "bought everything on the list.")
+            ns.Print(entry.hunt and string.format("done buying %s; look in your mailbox.", entry.name or "the item")
+                or entry.chosen and "done buying reagents; they are in your mailbox." or "bought everything on the list.")
         end
         Buyer.state = "idle"
         ns.UpdateBuyButton()
@@ -310,7 +285,7 @@ function SkipUnpriced()
     if entry then
         Looks.Drop(entry.keyID)
         ns.ItemChanged(entry.keyID)
-        if entry.recipeID then ns.Prices.Renew(entry.itemID) end
+        if entry.chosen then ns.Prices.Renew(entry.itemID) end
     end
     AfterPurchase()
 end
@@ -437,18 +412,33 @@ function Buyer.OnItemResults(itemKey)
     local entry = Buyer.queue[1]
     if Buyer.state == "pricing" and entry and not entry.commodity and id == entry.keyID then
         if loaded ~= id then return true end      -- an older search's results
-        local look = Looks.ReadItem(itemKey, entry.worth)
-        if not look then return true end          -- asked for more results
-        Looks.Set(id, look)
-        ns.ItemChanged(id)
-        Buyer.token = Buyer.token + 1             -- the search answered: no timeout
-        for _, t in ipairs(look.tiers) do
-            if t.auctionID == entry.auctionID then
-                Buyer.state = "ready"             -- the click bids
-                ns.UpdateBuyButton()
+        local found = false
+        if entry.chosen then
+            -- it may cost anything, so only the auction itself is looked for, page by page
+            found = Looks.HasAuction(itemKey, entry.auctionID)
+            if not found and C_AuctionHouse.GetNumItemSearchResults(itemKey) > 0
+                and not C_AuctionHouse.HasFullItemSearchResults(itemKey) then
+                Buyer.waitPrice = false           -- it is answering: no new search
+                AwaitResults()
+                C_AuctionHouse.RequestMoreItemSearchResults(itemKey)
                 return true
             end
+        else
+            local look = Looks.ReadItem(itemKey, entry.worth)
+            if not look then return true end      -- asked for more results
+            Looks.Set(id, look)
+            ns.ItemChanged(id)
+            for _, t in ipairs(look.tiers) do
+                if t.auctionID == entry.auctionID then found = true end
+            end
         end
+        Buyer.token = Buyer.token + 1             -- the search answered: no timeout
+        if found then
+            Buyer.state = "ready"                 -- the click bids
+            ns.UpdateBuyButton()
+            return true
+        end
+        if entry.chosen then ns.Warn(string.format("%s was sold meanwhile; skipped.", entry.name or "the item")) end
         AfterPurchase()                           -- sold meanwhile: next one
         return true
     end
@@ -523,13 +513,14 @@ function Buyer.StartAll()
     Buyer.Start(ui.rows, nil, true)
 end
 
--- Buys these commodities whatever they are worth; the press that calls this already
--- buys the first. Each: { itemKey, itemID, name, quantity, price, recipeID }.
-function Buyer.StartReagents(list)
+-- Buys these whatever they are worth; the press that calls this already buys the first,
+-- if it is ready. Each: { itemKey, itemID, name, quantity, price, commodity, and
+-- auctionID if it is no commodity; recipeID or hunt }.
+function Buyer.StartChosen(list)
     Buyer.Reset()
     ns.Scan.Stop()
     for _, entry in ipairs(list) do
-        entry.commodity, entry.keyID = true, Looks.KeyID(entry.itemKey)
+        entry.chosen, entry.keyID = true, Looks.KeyID(entry.itemKey)
         entry.worth, entry.profit = 0, 0
         Buyer.queue[#Buyer.queue + 1] = entry
     end
@@ -542,10 +533,10 @@ local function Confirm(entry)
     C_AuctionHouse.ConfirmCommoditiesPurchase(entry.itemID, entry.quantity)
     if entry.wanted and entry.wanted > entry.quantity then
         ns.Print(string.format("%s for all of %s: bought %d of %d.",
-            Limited() and "your spending limit is too low" or "not enough money",
+            Buyer.Limited() and "your spending limit is too low" or "not enough money",
             entry.name or "the item", entry.quantity, entry.wanted))
     end
-    Spend(entry.price)
+    Buyer.Spend(entry.price)
     if entry.recipeID then ns.ReagentBought(entry) end
     -- the next commodity waits until this one has gone through
     Buyer.token = Buyer.token + 1
@@ -568,7 +559,7 @@ function Buyer.Next()
     local fits, cut = FitToMoney()
     if not fits then
         if Buyer.state == "confirm" then C_AuctionHouse.CancelCommoditiesPurchase() end
-        WarnNothingFits()
+        Buyer.WarnNothingFits()
         return Buyer.Reset()
     end
     local entry = Buyer.queue[1]
@@ -580,14 +571,14 @@ function Buyer.Next()
         return ns.UpdateBuyButton()
     end
     if not entry.commodity then
-        if Buyer.state ~= "ready" or loaded ~= entry.keyID then
-            -- another search replaced its item's results: search again first
+        if Buyer.state ~= "ready" or not Loaded(entry) then
+            -- another search replaced its item's results, or it is on a later page: search first
             Buyer.state = "ready"
             Prepare()
             return ns.UpdateBuyButton()
         end
-        C_AuctionHouse.PlaceBid(entry.auctionID, entry.price)
-        Spend(entry.price)
+        Buyer.Spend(entry.price)
+        Buyer.Bid(entry)
         return AfterPurchase(true)
     end
     if Buyer.state == "confirm" then
@@ -632,12 +623,13 @@ function Buyer.OnCommodityPrice(totalPrice)
     if not totalPrice then return SkipUnpriced() end
     if totalPrice > entry.price then
         ns.Prices.Quoted(entry.itemID, entry.quantity, totalPrice)
-        if entry.recipeID then                -- its lookup is stale too
+        if entry.chosen then                  -- its lookup is stale too
             Looks.Drop(entry.keyID)
             ns.ItemChanged(entry.keyID)
         end
+        if entry.hunt then ns.Hunter.Stale(entry) end
     end
-    if not entry.recipeID and not Looks.Pays(totalPrice / entry.quantity, entry.worth) then
+    if not entry.chosen and not Looks.Pays(totalPrice / entry.quantity, entry.worth) then
         -- price went up since we looked: skip it, and forget the stale lookup
         C_AuctionHouse.CancelCommoditiesPurchase()
         Looks.Drop(entry.keyID)
@@ -648,7 +640,7 @@ function Buyer.OnCommodityPrice(totalPrice)
     end
     local shown = entry.price
     entry.price = totalPrice
-    if entry.recipeID and totalPrice > shown then entry.raisedAt = GetTime() end
+    if entry.chosen and totalPrice > shown then entry.raisedAt = GetTime() end
     entry.profit = entry.worth * entry.quantity - totalPrice
     local money = Buyer.Money()
     if totalPrice > money then
@@ -656,7 +648,7 @@ function Buyer.OnCommodityPrice(totalPrice)
         C_AuctionHouse.CancelCommoditiesPurchase()
         Buyer.state = "ready"
         if not FitToMoney(money) then
-            WarnNothingFits()
+            Buyer.WarnNothingFits()
             return Buyer.Reset()
         end
         Prepare()
@@ -664,7 +656,7 @@ function Buyer.OnCommodityPrice(totalPrice)
     end
     Buyer.state = "confirm"
     if totalPrice <= shown then return Confirm(entry) end
-    if entry.recipeID then
+    if entry.chosen then
         ns.Print(string.format("%d %s cost %s now, not %s. Press again to buy, Ctrl+Backspace or right-click stops.",
             entry.quantity, entry.name, ns.Money(totalPrice), ns.Money(shown)))
     else
@@ -685,6 +677,7 @@ function Buyer.OnPurchaseFailed()
     Buyer.visitSpent = math.max(0, Buyer.visitSpent - entry.price)
     Buyer.spent = math.max(0, Buyer.spent - entry.price)
     if entry.recipeID then ns.ReagentFailed(entry) end
+    if entry.hunt then ns.Hunter.Stale(entry) end
     Looks.Drop(entry.keyID)
     ns.ItemChanged(entry.keyID)
     ns.Warn(string.format("buying %s failed; nothing was paid.", entry.name or "the item"))

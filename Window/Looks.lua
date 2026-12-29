@@ -149,6 +149,17 @@ function Looks.ReadItem(itemKey, worth)
     return look
 end
 
+-- is this auction, not one of yours, among the results loaded so far?
+function Looks.HasAuction(itemKey, auctionID)
+    for i = 1, C_AuctionHouse.GetNumItemSearchResults(itemKey) do
+        local info = C_AuctionHouse.GetItemSearchResultInfo(itemKey, i)
+        if info and info.auctionID == auctionID then
+            return info.buyoutAmount ~= nil and not info.containsOwnerItem and not info.containsAccountItem
+        end
+    end
+    return false
+end
+
 function Looks.ReadCommodity(itemID, worth)
     local n = C_AuctionHouse.GetNumCommoditySearchResults(itemID)
     local last = n > 0 and C_AuctionHouse.GetCommoditySearchResultInfo(itemID, n)

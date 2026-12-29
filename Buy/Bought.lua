@@ -240,6 +240,4 @@ local HANDLERS = {
     CURSOR_CHANGED = OnCursor,
 }
 
-local events = CreateFrame("Frame")
-for event in pairs(HANDLERS) do events:RegisterEvent(event) end
-events:SetScript("OnEvent", function(_, event, ...) HANDLERS[event](...) end)
+ns.OnEvents(HANDLERS)

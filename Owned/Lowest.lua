@@ -4,10 +4,11 @@
 -- it is higher now than your price. Red arrow down: it is lower.
 --
 -- The prices are looked up one item at a time, each time the list is shown, its
--- refresh button is clicked or you cancel an auction. Purchases and scans go first.
+-- refresh button is clicked or you cancel an auction. Purchases, scans, putting things up
+-- and the items you hunt go first (Gate.lua).
 
 local _, ns = ...
-local Looks, Buyer, Scan = ns.Looks, ns.Buyer, ns.Scan
+local Looks, Gate = ns.Looks, ns.Gate
 
 local COLUMN_TITLE = "Lowest"
 local COLUMN_WIDTH = 146
@@ -55,9 +56,7 @@ function AuctionMagicLowestCellMixin:ShowChange(change)
     self.Arrow:SetShown(changed)
     self.Change:SetShown(changed)
     if not changed then return end
-    local copper = math.abs(change)
-    if copper >= 10000 then copper = math.floor(copper / 100) * 100 end   -- so it fits
-    self.Change:SetText(ns.Money(copper))
+    self.Change:SetText(ns.Money(math.abs(change), true))     -- short, so it fits
     if change > 0 then
         self.Arrow:SetTexCoord(0, 1, 0, 1)
         self.Arrow:SetVertexColor(0.1, 1, 0.1)
@@ -118,8 +117,7 @@ local lookup = ns.NewLookup({
     prices = lowest,
     HasMore = function() return todo end,
     MayLookUp = function()
-        return GetTime() >= holdUntil
-            and Buyer.state == "idle" and not Buyer.inFlight and not Scan.Running()
+        return GetTime() >= holdUntil and Gate.Free() and not ns.Posting.Busy() and not ns.Hunter.Busy()
     end,
     Next = NextLookup,
     timeSent = true,
@@ -178,17 +176,10 @@ ns.OnAuctionHouseLoaded(function()
 
     -- a child of the list, so lookups are only sent while it is on screen
     local frame = CreateFrame("Frame", nil, list)
-    local elapsed = 0
-    frame:SetScript("OnUpdate", function(_, passed)
-        elapsed = elapsed + passed
-        if elapsed < INTERVAL then return end
-        elapsed = 0
-        lookup.Step()
-    end)
+    ns.Every(frame, INTERVAL, lookup.Step)
     frame:SetScript("OnShow", LookUpAgain)
     frame:SetScript("OnHide", function() lookup.current = nil end)
-    frame:SetScript("OnEvent", function(_, event, ...) HANDLERS[event](...) end)
-    for event in pairs(HANDLERS) do frame:RegisterEvent(event) end
+    ns.OnEvents(HANDLERS, frame)
     if frame:IsVisible() then LookUpAgain() end
 
     local refresh = list.RefreshFrame and list.RefreshFrame.RefreshButton

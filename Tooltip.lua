@@ -5,13 +5,6 @@ local _, ns = ...
 
 local SELL_PRICE_LINE = Enum.TooltipDataLineType.SellPrice
 
-local function FormatMoney(copper)
-    if MoneyFormatterUtil and GameTooltipMoneyFormat then
-        return MoneyFormatterUtil.FormatMoney(copper, GameTooltipMoneyFormat)
-    end
-    return GetCoinTextureString(copper)
-end
-
 local function TooltipItemID(tooltip, data)
     if data and data.id then return data.id end
     if tooltip.GetPrimaryTooltipData then
@@ -64,7 +57,7 @@ local function AddVendorPrice(tooltip, data)
     if sellPrice == 0 then
         AddUnsellableLine(tooltip)
     else
-        tooltip:AddLine(string.format("%s: %s", SELL_PRICE, FormatMoney(sellPrice)), 1, 1, 1)
+        tooltip:AddLine(string.format("%s: %s", SELL_PRICE, ns.Money(sellPrice)), 1, 1, 1)
     end
 end
 

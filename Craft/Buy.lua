@@ -3,6 +3,7 @@
 -- once more, and so on. The game allows one purchase per press, so each
 -- press buys one reagent, through the buyer of the Auction Magic window (Buyer.lua):
 -- it pays at once if the price is no higher than the one shown, else it asks first.
+-- A reagent that is cheaper to craft isn't bought itself, but what it is crafted from.
 --
 -- Not bought: what a merchant sells for less, and items not sold by the unit.
 
@@ -11,24 +12,17 @@ local Prices, Recipes, Buyer, ui = ns.Prices, ns.Recipes, ns.Buyer, ns.ui
 
 local WIDTH, HEIGHT = 120, 22
 local PAUSE = 1                -- seconds after the last purchase until a press starts anew
-local LEFT, RIGHT = 28, 20     -- margins of the page, as in Form.lua
+local LEFT, RIGHT = 28, 20     -- margins of the page, as in Page.lua
 
 local form, button
 
 local function AtAuctionHouse()
-    return ui.frame ~= nil and AuctionHouseFrame:IsShown()
+    return ui.frame ~= nil and ns.Gate.Shown()
 end
 
-local function Money(copper) return ns.Money(math.floor(copper + 0.5)) end
-local function Gray(text) return "|cff808080" .. text .. "|r" end
+local Money, Gray = ns.RoundedMoney, ns.Gray
 
--- as the game counts them on the page
-local function Have(itemID)
-    if ItemUtil and ItemUtil.GetCraftingReagentCount then
-        return ItemUtil.GetCraftingReagentCount(itemID) or 0
-    end
-    return C_Item.GetItemCount(itemID, true) or 0
-end
+local Have = Recipes.Have
 
 ---------------------------------------------------------------------------
 -- What was bought goes to the mailbox. Until it is taken out it counts as yours, so
@@ -61,14 +55,15 @@ end
 ---------------------------------------------------------------------------
 -- what to buy
 
--- the reagents of the recipe shown: { { itemID, n } }
+-- the reagents of the recipe shown: { { itemID, n, craft = see Recipes.Options, if that is cheaper } }
 local function Reagents()
     local list = {}
     for _, slot in ipairs(form:GetSlotsByReagentType(Enum.CraftingReagentType.Basic) or {}) do
         local schematic = slot:GetReagentSlotSchematic()
         local reagent = schematic and schematic.reagents[1]
         if reagent and reagent.itemID and schematic.quantityRequired > 0 then
-            list[#list + 1] = { reagent.itemID, schematic.quantityRequired }
+            local o = Recipes.Options(reagent.itemID, schematic.quantityRequired)
+            list[#list + 1] = { reagent.itemID, schematic.quantityRequired, craft = o.crafted and o.craft or nil }
         end
     end
     return list
@@ -76,23 +71,67 @@ end
 
 local function Mailed(itemID) return coming[itemID] and coming[itemID].n or 0 end
 
+-- What so many crafts take: { { itemID, n } }, each item once. Of a reagent that is
+-- cheaper to craft, those you lack are replaced by what they are crafted from.
+-- Second value: the reagents to craft, the same way.
+local function Needs(reagents, crafts)
+    local list, byItem, toCraft = {}, {}, {}
+    local function Need(itemID, n)
+        if n <= 0 then return end
+        if not byItem[itemID] then
+            byItem[itemID] = { itemID, 0 }
+            list[#list + 1] = byItem[itemID]
+        end
+        byItem[itemID][2] = byItem[itemID][2] + n
+    end
+    for _, reagent in ipairs(reagents) do
+        local itemID, n, craft = reagent[1], reagent[2] * crafts, reagent.craft
+        local lack = craft and math.max(0, n - Have(itemID) - Mailed(itemID)) or 0
+        Need(itemID, n - lack)
+        if lack > 0 then
+            toCraft[#toCraft + 1] = { itemID, lack }
+            -- the parts are for one craft of the recipe, rounded up to whole crafts of the reagent
+            local shown, times = math.ceil(reagent[2] / craft.made), math.ceil(lack / craft.made)
+            for _, part in ipairs(craft.parts) do Need(part.itemID, part.n / shown * times) end
+        end
+    end
+    return list, toCraft
+end
+
+local MOST = 4096         -- crafts, more than anyone has reagents for
+
 -- How many crafts to buy for: one more than what you have is enough for. Only what
 -- the auction house can supply counts, so that a missing thread doesn't stop the rest.
 local function Crafts(reagents)
-    local enough
-    for _, reagent in ipairs(reagents) do
-        local itemID, n = reagent[1], reagent[2]
-        local info = Prices.Plan(itemID, 1) > 0
-            and C_AuctionHouse.GetItemKeyInfo(C_AuctionHouse.MakeItemKey(itemID))
-        if info and info.isCommodity then
-            local covered = math.floor((Have(itemID) + Mailed(itemID)) / n)
-            enough = math.min(enough or covered, covered)
+    local buyable = {}
+    local function Buyable(itemID)
+        if buyable[itemID] == nil then
+            local info = Prices.Plan(itemID, 1) > 0
+                and C_AuctionHouse.GetItemKeyInfo(C_AuctionHouse.MakeItemKey(itemID))
+            buyable[itemID] = info and info.isCommodity or false
         end
+        return buyable[itemID]
     end
-    return (enough or 0) + 1
+    local function Lacking(crafts)
+        for _, need in ipairs((Needs(reagents, crafts))) do
+            if need[2] > Have(need[1]) + Mailed(need[1]) and Buyable(need[1]) then return true end
+        end
+        return false
+    end
+    -- the fewest crafts that something is lacking for
+    local enough, lacking = 0, 1
+    while not Lacking(lacking) do
+        if lacking >= MOST then return 1 end      -- nothing of it is at auction
+        enough, lacking = lacking, lacking * 2
+    end
+    while lacking - enough > 1 do
+        local middle = math.floor((enough + lacking) / 2)
+        if Lacking(middle) then lacking = middle else enough = middle end
+    end
+    return lacking
 end
 
--- Returns the purchases for Buyer.StartReagents, what they cost, lines for the
+-- Returns the purchases for Buyer.StartChosen, what they cost, lines for the
 -- tooltip: { left, right }, and for how many crafts that is, with what you have.
 local function Plan(recipeID)
     local list, total, lines = {}, 0, {}
@@ -101,10 +140,12 @@ local function Plan(recipeID)
     local function Line(n, itemID, right)
         lines[#lines + 1] = { string.format("%d %s", n, Recipes.Name(itemID)), right }
     end
-    for _, reagent in ipairs(reagents) do
-        local itemID = reagent[1]
+    local needs, toCraft = Needs(reagents, crafts)
+    for _, reagent in ipairs(toCraft) do Line(reagent[2], reagent[1], Gray("craft it from:")) end
+    for _, need in ipairs(needs) do
+        local itemID = need[1]
         local mailed = Mailed(itemID)
-        local lack = reagent[2] * crafts - Have(itemID)
+        local lack = need[2] - Have(itemID)
         if lack > 0 and mailed > 0 then Line(math.min(lack, mailed), itemID, Gray("in your mailbox")) end
         lack = lack - mailed
         if lack > 0 then
@@ -120,7 +161,7 @@ local function Plan(recipeID)
                 total = total + cost
                 list[#list + 1] = {
                     itemKey = itemKey, itemID = itemID, name = Recipes.Name(itemID),
-                    quantity = units, price = cost, recipeID = recipeID,
+                    quantity = units, price = cost, commodity = true, recipeID = recipeID,
                 }
             end
             if merchant > 0 then Line(merchant, itemID, Gray("from a merchant")) end
@@ -213,6 +254,7 @@ local function Shown()
     local entry = Current()
     local recipeID = RecipeID()
     if entry and recipeID and entry.recipeID ~= recipeID then Buyer.Stop() end
+    if form:IsVisible() then Paint() end         -- at once, so that it doesn't show the recipe before for a frame
     Repaint()
 end
 
@@ -226,7 +268,7 @@ local function OnClick(_, mouse)
         -- a press too many must not start on the next craft
         if Buyer.inFlight or (Buyer.boughtAt and GetTime() - Buyer.boughtAt < PAUSE) then return end
         local list = Plan(RecipeID())
-        if #list > 0 then Buyer.StartReagents(list) end
+        if #list > 0 then Buyer.StartChosen(list) end
     end
 end
 
@@ -246,7 +288,7 @@ events:SetScript("OnEvent", function(_, event)
     if event ~= "AUCTION_HOUSE_SHOW" then return end
     C_Timer.After(1, function()              -- once its window is up
         if not (button and form:IsVisible() and RecipeID()) then return end
-        for _, reagent in ipairs(Reagents()) do Prices.Want(reagent[1], true) end
+        for _, reagent in ipairs(Reagents()) do Recipes.WantReagent(reagent[1], true) end
         Repaint()
     end)
 end)

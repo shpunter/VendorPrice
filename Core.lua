@@ -52,9 +52,37 @@ AuctionMagic_VendorPrice = ns.VendorPrice
 ---------------------------------------------------------------------------
 -- helpers
 
-function ns.Money(copper)
-    if GetMoneyString then return GetMoneyString(copper, true) end
-    return GetCoinTextureString(copper)
+-- Every price shown goes through here: the texts for its gold, silver and copper. From the
+-- largest coin it has on all are there, even if 0 ("5s 0c"); nil for the larger ones.
+-- `icon`: format of the coins' icons, if not the game's usual one.
+local ICON = "|TInterface\\MoneyFrame\\UI-%sIcon:0:0:2:0|t"
+local function CoinTexts(amount, icon)
+    amount = math.floor(amount)
+    local letters = GetCVarBool("colorblindMode")       -- as the game does
+    local function Coin(number, name)
+        return number .. (letters and name:sub(1, 1):lower() or (icon or ICON):format(name))
+    end
+    return amount >= 10000 and Coin(BreakUpLargeNumbers(math.floor(amount / 10000)), "Gold") or nil,
+        amount >= 100 and Coin(math.floor(amount / 100) % 100, "Silver") or nil,
+        Coin(amount % 100, "Copper")
+end
+
+-- A price as one text. `short`: for narrow places; from one gold on without the copper.
+function ns.Money(amount, short)
+    local gold, silver, copper = CoinTexts(amount)
+    if gold then return gold .. " " .. silver .. (short and "" or " " .. copper) end
+    return silver and silver .. " " .. copper or copper
+end
+
+-- A price in three texts, one per coin, so the coins line up from row to row.
+-- `amount` nil: nothing. `sign`: before the first coin.
+function ns.SetCoins(goldText, silverText, copperText, amount, sign, icon)
+    local gold, silver, copper
+    if amount then gold, silver, copper = CoinTexts(amount, icon) end
+    sign = sign or ""
+    goldText:SetText(gold and sign .. gold or "")
+    silverText:SetText(silver and (gold and "" or sign) .. silver or "")
+    copperText:SetText(copper and (silver and "" or sign) .. copper or "")
 end
 
 function ns.Print(msg)
@@ -65,10 +93,28 @@ function ns.Warn(msg)
     print("|cffff8000Auction Magic:|r " .. msg)
 end
 
+-- to whole coppers
+function ns.Round(copper)
+    return math.floor(copper + 0.5)
+end
+
+function ns.RoundedMoney(copper)
+    return ns.Money(ns.Round(copper))
+end
+
+function ns.Gray(text)
+    return "|cff808080" .. text .. "|r"
+end
+
+-- Some values are hidden from addons, and can't even be compared. Is this one?
+function ns.IsHidden(value)
+    return issecretvalue ~= nil and issecretvalue(value)
+end
+
 -- The item's name in a message of the game such as "You won an auction for %s", given
 -- that text as `template`; nil if the message is another one.
 function ns.NameInMessage(text, template)
-    if not template or (issecretvalue and issecretvalue(text)) then return nil end
+    if not template or ns.IsHidden(text) then return nil end
     local pattern = template:gsub("[%^%$%(%)%.%[%]%*%+%-%?]", "%%%0"):gsub("%%s", "(.+)")
     local name = text:match("^" .. pattern .. "$")
     return name and (name:match("%[(.-)%]") or name)
@@ -86,6 +132,38 @@ function ns.OnAuctionHouseLoaded(fn)
     else
         EventUtil.ContinueOnAddOnLoaded("Blizzard_AuctionHouseUI", fn)
     end
+end
+
+-- Has handlers[event](...) run for each event in that table, with what the game tells.
+-- Returns the frame that listens: `frame`, or a new one.
+function ns.OnEvents(handlers, frame)
+    frame = frame or CreateFrame("Frame")
+    frame:SetScript("OnEvent", function(_, event, ...) handlers[event](...) end)
+    for event in pairs(handlers) do frame:RegisterEvent(event) end
+    return frame
+end
+
+-- Has fn run every so many seconds, but only while `frame` is on the screen (one made for
+-- events only always is).
+function ns.Every(frame, seconds, fn)
+    local elapsed = 0
+    frame:SetScript("OnUpdate", function(_, passed)
+        elapsed = elapsed + passed
+        if elapsed < seconds then return end
+        elapsed = 0
+        fn()
+    end)
+end
+
+-- a tooltip above a button or box, with a title and one text that never change
+function ns.Tooltip(frame, title, text)
+    frame:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:SetText(title)
+        GameTooltip:AddLine(text, 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    frame:SetScript("OnLeave", GameTooltip_Hide)
 end
 
 -- Returns a function that has `fn` run once, `seconds` from now (0: next frame),

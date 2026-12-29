@@ -7,7 +7,7 @@
 -- as much for as is left after the auction house's cut.
 
 local _, ns = ...
-local Looks, Buyer, Scan = ns.Looks, ns.Buyer, ns.Scan
+local Looks, Gate = ns.Looks, ns.Gate
 
 local Posting = {}
 ns.Posting = Posting
@@ -28,7 +28,6 @@ local refused = {}        -- by key: when
 local posting = nil       -- what was put up last: { time, key, text }, until the game answers
 local unconfirmed = nil   -- a post the game asks about: { commodity, location, duration, amount, price }
 local holdUntil, resuming = 0, false
-local atAuctionHouse = false
 
 local function Recent(time, seconds)
     return time ~= nil and GetTime() - time < seconds
@@ -37,22 +36,10 @@ end
 ---------------------------------------------------------------------------
 -- looking up prices (Lookup.lua)
 
--- not while buying or scanning, nor while an item is open to buy
-local function MayLookUp()
-    local house = AuctionHouseFrame
-    if not (atAuctionHouse and house and house:IsShown()) then return false end
-    if Buyer.state ~= "idle" or Buyer.inFlight or Scan.Running() then return false end
-    for _, name in ipairs({ "ItemBuyFrame", "CommoditiesBuyFrame" }) do
-        if house[name] and house[name]:IsShown() then return false end
-    end
-    return true
-end
-Posting.MayLookUp = MayLookUp
-
 local lookup = ns.NewLookup({
     prices = prices,
     HasMore = function() return next(wanted) ~= nil end,
-    MayLookUp = MayLookUp,
+    MayLookUp = Gate.MayLookUp,
     Next = function()
         for key, itemKey in pairs(wanted) do
             if C_AuctionHouse.GetItemKeyInfo(itemKey) then   -- else the game is still loading it
@@ -75,7 +62,7 @@ end
 function Posting.TakeTurn()
     if lookup.Step() then return true end
     local left = holdUntil - GetTime()
-    if left <= 0 or not atAuctionHouse then return false end
+    if left <= 0 or not Gate.Open() then return false end
     if not resuming then
         resuming = true
         C_Timer.After(left + 0.05, function()
@@ -115,7 +102,7 @@ end
 --   vendor (a vendor pays more), refused (by the game, a moment ago)
 function AuctionMagic_PostList(slots)
     local list, byKey = {}, {}
-    if not atAuctionHouse then return list end
+    if not Gate.Open() then return list end
     for _, place in ipairs(slots) do
         local location = ItemLocation:CreateFromBagAndSlot(place[1], place[2])
         local info = C_Container.GetContainerItemInfo(place[1], place[2])
@@ -160,17 +147,17 @@ local function Amount(entry)
     return math.min(entry.first, available), false
 end
 
-local function PutUp(entry)
-    local amount, all = Amount(entry)
+-- `all`: whether it takes every stack in entry.guids, or only the first
+local function PutUp(entry, amount, all, duration)
     if amount < 1 then
         refused[entry.key] = GetTime()
         return "The game doesn't let you auction " .. entry.link .. " now."
     end
     local deposit
     if entry.commodity then
-        deposit = C_AuctionHouse.CalculateCommodityDeposit(entry.itemKey.itemID, DURATION, amount)
+        deposit = C_AuctionHouse.CalculateCommodityDeposit(entry.itemKey.itemID, duration, amount)
     else
-        deposit = C_AuctionHouse.CalculateItemDeposit(entry.location, DURATION, amount)
+        deposit = C_AuctionHouse.CalculateItemDeposit(entry.location, duration, amount)
     end
     if (deposit or 0) > GetMoney() then return "You can't afford the deposit." end
 
@@ -184,17 +171,30 @@ local function PutUp(entry)
     end
     local asks
     if entry.commodity then
-        asks = C_AuctionHouse.PostCommodity(entry.location, DURATION, amount, entry.price)
+        asks = C_AuctionHouse.PostCommodity(entry.location, duration, amount, entry.price)
     else
-        asks = C_AuctionHouse.PostItem(entry.location, DURATION, amount, nil, entry.price)
+        asks = C_AuctionHouse.PostItem(entry.location, duration, amount, nil, entry.price)
     end
-    unconfirmed = asks and { entry.commodity, entry.location, DURATION, amount, entry.price } or nil
+    unconfirmed = asks and { entry.commodity, entry.location, duration, amount, entry.price } or nil
 end
 
 -- may the next item be put up only once the game has answered?
 local function MustWait()
-    return (posting ~= nil and Recent(posting.time, TIMEOUT))
+    return ns.PuttingUpSeveral() or (posting ~= nil and Recent(posting.time, TIMEOUT))
         or not C_AuctionHouse.IsThrottledMessageSystemReady()
+end
+
+-- Puts up one of the commodity at `location` (Cut.lua); call it from a click or key press
+-- only. Returns the reason if it was not put up.
+function Posting.PutUpOne(location, price, duration)
+    if not Gate.Open() then return "Open the auction house first." end
+    AuctionMagic_PostSoon()
+    if MustWait() then return "The auction house is busy. Try again in a moment." end
+    local itemKey = C_AuctionHouse.GetItemKeyFromItem(location)
+    return PutUp({
+        key = itemKey.itemID, itemKey = itemKey, commodity = true, link = C_Item.GetItemLink(location),
+        location = location, price = price, guids = {},
+    }, math.min(1, C_AuctionHouse.GetAvailablePostCount(location)), false, duration)
 end
 
 -- Would a press now come too early, for what AuctionMagic_PostList returned? That is while
@@ -206,19 +206,20 @@ function AuctionMagic_PostLoading(list)
         if entry.state == "ready" then return MustWait() end
         waiting = waiting or entry.state == "wait"
     end
-    return waiting and MayLookUp()
+    return waiting and Gate.MayLookUp()
 end
 
 -- Puts up the next item of these slots; call it from a click or key press only.
 -- Returns the reason if nothing was put up, and true if that is only for a moment.
 function AuctionMagic_PostNext(slots)
-    if not atAuctionHouse then return "Open the auction house first." end
+    if not Gate.Open() then return "Open the auction house first." end
     AuctionMagic_PostSoon()
     local waiting, skipped = false, false
     for _, entry in ipairs(AuctionMagic_PostList(slots)) do
         if entry.state == "ready" then
             if MustWait() then return "The auction house is busy. Try again in a moment.", true end
-            return PutUp(entry)
+            local amount, all = Amount(entry)
+            return PutUp(entry, amount, all, DURATION)
         elseif entry.state == "wait" then
             waiting = true
         else
@@ -226,7 +227,7 @@ function AuctionMagic_PostNext(slots)
         end
     end
     if waiting then
-        if MayLookUp() then return "Still looking up prices. Try again in a moment.", true end
+        if Gate.MayLookUp() then return "Still looking up prices. Try again in a moment.", true end
         return "Prices can't be looked up during a scan or while you buy."
     end
     return skipped and "Nothing left to auction at a good price." or "Nothing left to auction."
@@ -245,9 +246,7 @@ local function Refused()
 end
 
 local HANDLERS = {
-    AUCTION_HOUSE_SHOW = function() atAuctionHouse = true end,
     AUCTION_HOUSE_CLOSED = function()
-        atAuctionHouse = false
         wipe(prices)
         wipe(wanted)
         wipe(sent)
@@ -264,15 +263,9 @@ local HANDLERS = {
     ITEM_SEARCH_RESULTS_UPDATED = lookup.ItemResults,
 }
 
-local frame = CreateFrame("Frame")
-for event in pairs(HANDLERS) do frame:RegisterEvent(event) end
-frame:SetScript("OnEvent", function(_, event, ...) HANDLERS[event](...) end)
-local elapsed = 0
-frame:SetScript("OnUpdate", function(_, passed)
-    elapsed = elapsed + passed
-    if elapsed < INTERVAL then return end
-    elapsed = 0
-    if atAuctionHouse then lookup.Step() end
+local frame = ns.OnEvents(HANDLERS)
+ns.Every(frame, INTERVAL, function()
+    if Gate.Open() then lookup.Step() end
 end)
 
 -- The game may ask whether you are sure. Its question confirms only what its own Sell

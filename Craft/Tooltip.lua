@@ -19,7 +19,7 @@ hooksecurefunc(ns, "CraftPricesChanged", Refresh)
 local function AddFigures(tooltip, data)
     if tooltip.isShopping or not tooltip.AddDoubleLine then return end   -- comparison tooltips
     local itemID = data and data.id
-    if not itemID or (issecretvalue and issecretvalue(itemID)) then return end
+    if not itemID or ns.IsHidden(itemID) then return end
     local recipe = Recipes.Taught(itemID)
     if not recipe then return end
     last, lastID = tooltip, itemID

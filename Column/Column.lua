@@ -33,7 +33,7 @@ local function AlreadyKnown(itemID)
     local data = C_TooltipInfo.GetItemByID(itemID)
     for _, line in ipairs(data and data.lines or {}) do
         local text = line.leftText
-        if not (issecretvalue and issecretvalue(text)) and text == ITEM_SPELL_KNOWN then return true end
+        if not ns.IsHidden(text) and text == ITEM_SPELL_KNOWN then return true end
     end
     return false
 end

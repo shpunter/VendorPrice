@@ -7,7 +7,7 @@
 -- opened; those are kept too, so buying it needs no new lookup.
 
 local _, ns = ...
-local Looks, Buyer, ui = ns.Looks, ns.Buyer, ns.ui
+local Looks, Gate, ui = ns.Looks, ns.Gate, ns.ui
 
 local Auto = {
     queue = {},       -- items to look up: { id, itemKey, refresh?, material? }
@@ -31,10 +31,10 @@ end
 
 local function Allowed()
     -- also while our window is closed: the professions window needs its prices
-    return Buyer.state == "idle" and not Buyer.inFlight and ui.frame
+    return Gate.Free() and ui.frame          -- buying and the category scan go first
         -- the urgent ones on any page of the auction house, unless an item is open there
-        and (Browsing() or Auto.Urgent() and ns.Posting.MayLookUp())
-        and not ns.Scan.Running()            -- the category scan goes first
+        and (Browsing() or Auto.Urgent() and Gate.MayLookUp())
+        and not ns.Hunter.Busy()             -- and so do the items you hunt
 end
 
 function Auto.Next()

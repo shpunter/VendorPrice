@@ -1,5 +1,5 @@
 -- What crafting an item to disenchant it costs and brings: its reagents at the
--- prices in Prices.lua, against what its materials sell for on average, after the
+-- prices in Prices.lua, or crafted from others where that is cheaper, against what its materials sell for on average, after the
 -- auction house's cut (Disenchant\Prices.lua).
 
 local _, ns = ...
@@ -64,9 +64,82 @@ function Recipes.Spell(spellID)
     return spells[spellID]
 end
 
+---------------------------------------------------------------------------
+-- reagents you can craft yourself (Reagents.lua)
+
+local crafts = {}         -- by item ID: { spellID, made, reagents = { { itemID, n } }, learned }
+
+local function Learned(spellID)
+    if IsPlayerSpell and IsPlayerSpell(spellID) then return true end
+    -- of the profession that is open, unless it is someone else's
+    if C_TradeSkillUI.IsTradeSkillLinked() or C_TradeSkillUI.IsTradeSkillGuild() then return false end
+    local info = C_TradeSkillUI.GetRecipeInfo(spellID)
+    return info ~= nil and info.learned == true
+end
+
+-- how you craft a reagent; nil if you can't
+local function Craft(itemID)
+    local craft = crafts[itemID]
+    if not craft then
+        local text = ns.CraftedReagents[itemID]
+        if not text then return nil end
+        local spellID, made = text:match("^(%d+) (%d+)")
+        craft = { spellID = tonumber(spellID), made = tonumber(made), reagents = {} }
+        for reagent, n in text:gmatch("(%d+):(%d+)") do
+            craft.reagents[#craft.reagents + 1] = { tonumber(reagent), tonumber(n) }
+        end
+        crafts[itemID] = craft
+    end
+    craft.learned = craft.learned or Learned(craft.spellID)
+    return craft.learned and craft or nil
+end
+
+-- how many of an item you have, as the game counts them on a recipe's page
+function Recipes.Have(itemID)
+    if ItemUtil and ItemUtil.GetCraftingReagentCount then
+        return ItemUtil.GetCraftingReagentCount(itemID) or 0
+    end
+    return C_Item.GetItemCount(itemID, true) or 0
+end
+
+-- What n of a reagent cost, bought and crafted:
+--   cost, from  bought: see Prices.Cost
+--   craft       nil if you can't craft it, else { made, cost, parts }: how many one craft
+--               makes, what all of it costs (nil if some price isn't known), and its
+--               parts: { itemID, n, cost, from }
+--   crafted     whether crafting is the cheaper way
+--   best        what the cheaper way costs, nil if neither is known
+function Recipes.Options(itemID, n)
+    local o = { crafted = false }
+    o.cost, o.from = Prices.Cost(itemID, n)
+    o.best = o.cost
+    local craft = Craft(itemID)
+    if not craft then return o end
+    local times, total, complete = math.ceil(n / craft.made), 0, true
+    o.craft = { made = craft.made, parts = {} }
+    for i, reagent in ipairs(craft.reagents) do
+        local part = { itemID = reagent[1], n = reagent[2] * times }
+        part.cost, part.from = Prices.Cost(part.itemID, part.n)
+        if part.cost then total = total + part.cost else complete = false end
+        o.craft.parts[i] = part
+    end
+    if complete then
+        o.craft.cost = total
+        if not o.cost or total < o.cost then o.crafted, o.best = true, total end
+    end
+    return o
+end
+
+-- the items whose prices decide what a reagent costs: itself, and what you craft it from
+function Recipes.Sources(itemID)
+    local list, craft = { itemID }, Craft(itemID)
+    for _, reagent in ipairs(craft and craft.reagents or {}) do list[#list + 1] = reagent[1] end
+    return list
+end
+
 -- The figures of a recipe; nil if what it makes can't be disenchanted, or isn't loaded:
 --   recipe, outcomes
---   spend     what the reagents with a price cost
+--   spend     what the reagents with a price cost, each the cheaper way
 --   complete  whether that is all of them
 --   average   what the materials bring, nil if not known
 --   profit    average - spend, nil if either isn't known
@@ -75,7 +148,7 @@ function Recipes.Figures(recipe)
     if not outcomes then return nil end
     local f = { recipe = recipe, outcomes = outcomes, spend = 0, complete = true }
     for _, reagent in ipairs(recipe.reagents) do
-        local cost = Prices.Cost(reagent[1], reagent[2])
+        local cost = Recipes.Options(reagent[1], reagent[2]).best
         if cost then f.spend = f.spend + cost else f.complete = false end
     end
     f.average, f.state = Disenchant.Average(outcomes, Prices.Lowest)
@@ -91,17 +164,24 @@ function AuctionMagic_CraftProfit(recipeID)
     return f and f.profit
 end
 
+-- have the prices looked up that decide what a reagent costs; `once`: see Prices.Want
+function Recipes.WantReagent(itemID, once)
+    for _, source in ipairs(Recipes.Sources(itemID)) do
+        Prices.Want(source, once)
+        if not C_Item.GetItemInfo(source) then C_Item.RequestLoadItemDataByID(source) end   -- for its name
+    end
+end
+
 -- have the prices of a recipe looked up, if it makes something to disenchant;
 -- `once`: see Prices.Want
 function Recipes.Want(recipe, once)
     local outcomes = recipe and Disenchant.Outcomes(recipe.itemID)
     if not outcomes then return end
-    local function Want(itemID)
-        Prices.Want(itemID, once)
-        if not C_Item.GetItemInfo(itemID) then C_Item.RequestLoadItemDataByID(itemID) end   -- for its name
+    for _, reagent in ipairs(recipe.reagents) do Recipes.WantReagent(reagent[1], once) end
+    for _, o in ipairs(outcomes) do
+        Prices.Want(o[1], once)
+        if not C_Item.GetItemInfo(o[1]) then C_Item.RequestLoadItemDataByID(o[1]) end
     end
-    for _, reagent in ipairs(recipe.reagents) do Want(reagent[1]) end
-    for _, o in ipairs(outcomes) do Want(o[1]) end
 end
 
 ---------------------------------------------------------------------------
@@ -111,10 +191,12 @@ local function Name(itemID)
     return C_Item.GetItemInfo(itemID) or ("item " .. itemID)
 end
 
-local function Round(copper) return math.floor(copper + 0.5) end
+local Round = ns.Round
 
-local function Line(tooltip, left, right)
-    tooltip:AddDoubleLine(left, right, 1, 1, 1, 1, 1, 1)
+-- `shade`: how bright, 1 if not given
+local function Line(tooltip, left, right, shade)
+    local s = shade or 1
+    tooltip:AddDoubleLine(left, right, s, s, s, s, s, s)
 end
 
 local function Missing(itemID)
@@ -129,7 +211,9 @@ local function Age(f)
         if time and (not oldest or time < oldest) then oldest = time end
         if Prices.NeverSeen(itemID) then never = true end
     end
-    for _, reagent in ipairs(f.recipe.reagents) do See(reagent[1]) end
+    for _, reagent in ipairs(f.recipe.reagents) do
+        for _, itemID in ipairs(Recipes.Sources(reagent[1])) do See(itemID) end
+    end
     for _, o in ipairs(f.outcomes) do See(o[1]) end
     return oldest and GetServerTime() - oldest, never
 end
@@ -140,19 +224,34 @@ local function AgeText(seconds)
     return string.format("%d |4day:days;", math.floor(seconds / 86400))
 end
 
+-- "2 Salt (merchant)"
+local function AmountText(itemID, n, from)
+    local text = string.format("%d %s", n, Name(itemID))
+    if from == "merchant" then text = text .. " |cff808080(merchant)|r" end
+    if from == "short" then text = text .. " |cffff8000(fewer for sale)|r" end
+    return text
+end
+
+local DEARER = 0.6        -- how bright the dearer way to get a reagent is
+
 -- also for the recipe's page (Form.lua)
+Recipes.AmountText = AmountText
 Recipes.Name, Recipes.Missing, Recipes.Age, Recipes.AgeText = Name, Missing, Age, AgeText
 
 function Recipes.AddToTooltip(tooltip, f)
     tooltip:AddLine("Spend (lowest auction prices)")
     for _, reagent in ipairs(f.recipe.reagents) do
         local itemID, n = reagent[1], reagent[2]
-        local cost, note = Prices.Cost(itemID, n)
-        local text = cost and ns.Money(Round(cost)) or Missing(itemID)
-        local name = string.format("%d %s", n, Name(itemID))
-        if note == "merchant" then name = name .. " |cff808080(merchant)|r" end
-        if note == "short" then name = name .. " |cffff8000(fewer for sale)|r" end
-        Line(tooltip, name, text)
+        local o = Recipes.Options(itemID, n)
+        Line(tooltip, AmountText(itemID, n, o.from), o.cost and ns.Money(Round(o.cost)) or Missing(itemID),
+            o.crafted and DEARER)
+        if o.craft then
+            local parts = {}
+            for i, part in ipairs(o.craft.parts) do parts[i] = AmountText(part.itemID, part.n, part.from) end
+            Line(tooltip, "   or craft: " .. table.concat(parts, ", "),
+                o.craft.cost and ns.Money(Round(o.craft.cost)) or "|cff808080?|r",
+                not o.crafted and o.cost and DEARER)
+        end
     end
     Line(tooltip, "Total", ns.Money(Round(f.spend)) .. (f.complete and "" or " + ?"))
 

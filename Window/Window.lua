@@ -49,7 +49,7 @@ end
 local function PurchaseText(entry)
     local what = entry.name or ("item:" .. entry.itemID)
     if entry.quantity and entry.quantity > 1 then what = what .. " x" .. entry.quantity end
-    if entry.recipeID then return string.format("%s, cost %s", what, ns.Money(entry.price)) end
+    if entry.chosen then return string.format("%s, cost %s", what, ns.Money(entry.price)) end
     return string.format("%s, cost %s, %s %s", what, ns.Money(entry.price), ns.ProfitName():lower(), ns.Money(entry.profit))
 end
 
@@ -147,13 +147,6 @@ local function Dress(frame)
     frame:SetBackdropBorderColor(0.5, 0.5, 0.5)
 end
 
-local function ShowBuyAllTooltip(self)
-    GameTooltip:SetOwner(self, "ANCHOR_TOP")
-    GameTooltip:SetText("Buy all")
-    GameTooltip:AddLine("Buys everything listed, one purchase per click or key press. The line above says what is next. Right-click stops.", 1, 1, 1, true)
-    GameTooltip:Show()
-end
-
 local function BuildBuyButton(window)
     local buyButton = CreateFrame("Button", nil, window, "UIPanelButtonTemplate")
     buyButton:SetSize(120, 22)
@@ -168,8 +161,8 @@ local function BuildBuyButton(window)
             Buyer.Next()
         end
     end)
-    buyButton:SetScript("OnEnter", ShowBuyAllTooltip)
-    buyButton:SetScript("OnLeave", GameTooltip_Hide)
+    ns.Tooltip(buyButton, "Buy all",
+        "Buys everything listed, one purchase per click or key press. The line above says what is next. Right-click stops.")
     ui.buyButton = buyButton
 end
 
@@ -244,13 +237,8 @@ local function BuildLimitBox(window)
         self:SetText(LimitText())
         ns.UpdateBuyButton()
     end)
-    box:SetScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_TOP")
-        GameTooltip:SetText("Spending limit")
-        GameTooltip:AddLine("The most this window may spend in one visit to the auction house, such as 1g 20s. A plain number is gold. Empty: no limit.", 1, 1, 1, true)
-        GameTooltip:Show()
-    end)
-    box:SetScript("OnLeave", GameTooltip_Hide)
+    ns.Tooltip(box, "Spending limit",
+        "The most this window may spend in one visit to the auction house, such as 1g 20s. A plain number is gold. Empty: no limit.")
     ui.limitBox = box
     local label = window:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     label:SetPoint("RIGHT", box, "LEFT", -8, 0)
@@ -341,13 +329,8 @@ local function BuildMinProfit(window)
             self:HighlightText(0, 0)
             C_Timer.After(0, TakeMinProfit)      -- by then the next box has the focus, if any
         end)
-        box:SetScript("OnEnter", function(self)
-            GameTooltip:SetOwner(self, "ANCHOR_TOP")
-            GameTooltip:SetText("Least profit: " .. coin:lower())
-            GameTooltip:AddLine("Lists and buys only what brings at least this much profit each. Enter applies it, Tab goes to the next coin. All empty: any profit.", 1, 1, 1, true)
-            GameTooltip:Show()
-        end)
-        box:SetScript("OnLeave", GameTooltip_Hide)
+        ns.Tooltip(box, "Least profit: " .. coin:lower(),
+            "Lists and buys only what brings at least this much profit each. Enter applies it, Tab goes to the next coin. All empty: any profit.")
         boxes[i] = box
         local icon = window:CreateTexture(nil, "OVERLAY")
         icon:SetSize(12, 12)
@@ -390,13 +373,8 @@ local function BuildPostedButton(window)
     posted:SetPoint("TOPLEFT", 6, -5)
     posted:SetText("Posted")
     posted:SetScript("OnClick", function() ns.TogglePosted() end)
-    posted:SetScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_TOP")
-        GameTooltip:SetText("Posted")
-        GameTooltip:AddLine("Lists the items you put up for auction and, in a second tab, those you bought, or closes the list. /amposted does too, anywhere.", 1, 1, 1, true)
-        GameTooltip:Show()
-    end)
-    posted:SetScript("OnLeave", GameTooltip_Hide)
+    ns.Tooltip(posted, "Posted",
+        "Lists the items you put up for auction and, in a second tab, those you bought, or closes the list. /amposted does too, anywhere.")
     ui.postedButton = posted
 end
 
@@ -408,13 +386,8 @@ local function BuildToggleButton(window, house)
     toggle:SetFrameLevel(house:GetFrameLevel() + 600)     -- over the title bar
     toggle:SetText("Auction Magic")
     toggle:SetScript("OnClick", function() window:SetShown(not window:IsShown()) end)
-    toggle:SetScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_TOP")
-        GameTooltip:SetText("Auction Magic")
-        GameTooltip:AddLine("Opens or closes the window that scans for auctions worth buying. Ctrl+Enter opens it too.", 1, 1, 1, true)
-        GameTooltip:Show()
-    end)
-    toggle:SetScript("OnLeave", GameTooltip_Hide)
+    ns.Tooltip(toggle, "Auction Magic",
+        "Opens or closes the window that scans for auctions worth buying. Ctrl+Enter opens it too.")
     ui.toggleButton = toggle
 end
 
@@ -468,6 +441,8 @@ local AUCTION_EVENTS = {
     COMMODITY_PRICE_UNAVAILABLE = Buyer.OnPriceUnavailable,
     COMMODITY_PURCHASE_SUCCEEDED = Buyer.OnPurchaseSucceeded,
     COMMODITY_PURCHASE_FAILED = Buyer.OnPurchaseFailed,
+    AUCTION_HOUSE_PURCHASE_COMPLETED = Buyer.OnBidCompleted,
+    AUCTION_HOUSE_SHOW_ERROR = Buyer.OnError,
     AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED = Buyer.QuoteDropped,
 }
 
