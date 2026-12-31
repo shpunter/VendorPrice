@@ -1,8 +1,8 @@
 ## Interface: 16001
 ## Title: Auction Magic
-## Notes: Finds auctions worth buying to sell to a vendor or to disenchant, and shows vendor prices and what crafting and disenchanting an item brings. Also buys reagents, posts bag items and compares your auctions with the lowest prices, and lists what you put up, what you bought and when the money for your sales arrives (/amposted). The Hunter window follows the prices of items you choose and buys them. A dot marks the categories with the best returns. A small box always shows your profit of today (/amprofit), and a short notice shows what just sold.
+## Notes: Finds auctions worth buying to sell to a vendor or to disenchant, and shows vendor prices and what crafting and disenchanting an item brings. Also buys reagents, posts bag items and compares your auctions with the lowest prices, and lists what you put up, what you bought and when the money for your sales arrives (/amposted). The Hunter window follows the prices of items you choose and buys them. A small box always shows your profit of today (/amprofit), and a short notice shows what just sold.
 ## Version: 1.3
-## SavedVariables: AuctionMagicUnsellable, AuctionMagicLimit, AuctionMagicMinProfit, AuctionMagicSort, AuctionMagicDisenchants, AuctionMagicPrices, AuctionMagicMerchants, AuctionMagicPosted, AuctionMagicBought, AuctionMagicMails, AuctionMagicMailsSince, AuctionMagicProfitBox, AuctionMagicHunted
+## SavedVariables: AuctionMagicUnsellable, AuctionMagicLimit, AuctionMagicMinProfit, AuctionMagicSort, AuctionMagicDisenchants, AuctionMagicPrices, AuctionMagicMerchants, AuctionMagicPosted, AuctionMagicBought, AuctionMagicMails, AuctionMagicMailsSince, AuctionMagicInbox, AuctionMagicProfitBox, AuctionMagicHunted
 Core.lua
 Gate.lua
 Learn.lua
@@ -24,8 +24,6 @@ Window\Rows.lua
 Window\Buyer.lua
 Window\Spending.lua
 Window\Auto.lua
-Window\Sweep.lua
-Window\Marks.lua
 Window\RowView.lua
 Window\Row.xml
 Window\List.lua
@@ -53,6 +51,9 @@ Owned\Lowest.lua
 Owned\Lowest.xml
 Sell\Post.lua
 Sell\Cut.lua
+Sell\Step.lua
+Sell\Step.xml
+Sell\Sellers.lua
 Sell\Records.lua
 Sell\Profit.lua
 Sell\Posted.lua

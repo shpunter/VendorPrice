@@ -266,7 +266,6 @@ local function Relist(apply)
     wipe(ui.wantQty)
     apply()
     ns.SortChanged()
-    ns.RefreshMarks()
     ns.Rebuild()
 end
 
@@ -429,7 +428,6 @@ local AUCTION_EVENTS = {
         Buyer.OnThrottleReady()
         Scan.OnThrottleReady()
         Auto.OnThrottleReady()
-        ns.Sweep.Step()
     end,
     ITEM_SEARCH_RESULTS_UPDATED = ItemResults,
     ITEM_SEARCH_RESULTS_ADDED = ItemResults,
@@ -462,7 +460,6 @@ local function ListenToAuctionHouse(window)
         if event == "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED" or type(added) ~= "table" then
             added = C_AuctionHouse.GetBrowseResults()
         end
-        ns.Sweep.OnBrowseResults(added)
         Scan.Collect(added)
         Scan.OnBrowseResults()
     end)

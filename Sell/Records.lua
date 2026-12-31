@@ -5,16 +5,17 @@
 local _, ns = ...
 
 -- Saved per account, the oldest first: { time, link, quantity, price (for one, copper),
--- bid = true if it is only a starting bid, character, expires (time) }, and what Sold.lua
--- and PostedPrices.lua (itemKey) add. Always read it through the
+-- bid = true if it is only a starting bid, character, expires (time), cut = percent the auction
+-- house it is in keeps of a sale, nil if not known (Gate.lua) }, and what Sold.lua and
+-- PostedPrices.lua (itemKey) add. Always read it through the
 -- global: the saved copy replaces this table when it loads.
 AuctionMagicPosted = AuctionMagicPosted or {}
 
 -- Put up last, until the game says that the auction is there: { link, quantity (of one
--- auction), price, bid, character, hours, count = how many auctions, saved = how many of them
+-- auction), price, bid, character, cut, hours, count = how many auctions, saved = how many of them
 -- are in the list, created = how many the game says there are, at = when it said so }
 local pending = nil
-local HOURS = { 2, 24, 48 }     -- by the duration chosen; corrected by Sold.lua
+local HOURS = { 2, 8, 24 }     -- by the duration chosen; corrected by Sold.lua
 local SETTLE = 2          -- seconds until each of several auctions put up at once was told of
 local SEVERAL = 10        -- seconds the game may take from one of them to the next
 
@@ -44,6 +45,7 @@ local function Save(post, auctionID)
     table.insert(AuctionMagicPosted, {
         time = now, link = post.link, quantity = post.quantity, price = post.price, bid = post.bid,
         character = post.character, id = auctionID, expires = post.hours and now + post.hours * 3600,
+        cut = post.cut,
     })
 end
 
@@ -74,7 +76,7 @@ local function Sent(location, duration, quantity, count, bid, buyout)
     local link = location and C_Item.DoesItemExist(location) and C_Item.GetItemLink(location)
     pending = link and {
         link = link, quantity = quantity, price = buyout or bid, bid = not buyout or nil,
-        character = ns.Character(),
+        character = ns.Character(), cut = ns.CutOf(location, quantity),
         hours = HOURS[duration],
         count = count, saved = 0, created = 0,
     } or nil

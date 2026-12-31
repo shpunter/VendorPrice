@@ -1,0 +1,22 @@
+<Ui xmlns="http://www.blizzard.com/wow/ui/">
+    <Frame name="AuctionMagicStepCellTemplate" mixin="AuctionMagicStepCellMixin" virtual="true">
+        <Layers>
+            <Layer level="ARTWORK">
+                <!-- one place per coin, so they line up from line to line -->
+                <!-- only two coins: from one gold on they are gold and silver (Core.lua) -->
+                <FontString parentKey="ChangeLarge" inherits="GameFontHighlightSmall" justifyH="RIGHT" wordwrap="false">
+                    <Anchors>
+                        <Anchor point="RIGHT" x="-36" y="0"/>
+                    </Anchors>
+                    <Color r="0.8" g="0.8" b="0.8"/>
+                </FontString>
+                <FontString parentKey="ChangeSmall" inherits="GameFontHighlightSmall" justifyH="RIGHT" wordwrap="false">
+                    <Anchors>
+                        <Anchor point="RIGHT" x="-10" y="0"/>
+                    </Anchors>
+                    <Color r="0.8" g="0.8" b="0.8"/>
+                </FontString>
+            </Layer>
+        </Layers>
+    </Frame>
+</Ui>

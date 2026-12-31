@@ -142,6 +142,7 @@ end
 --   spend     what the reagents with a price cost, each the cheaper way
 --   complete  whether that is all of them
 --   average   what the materials bring, nil if not known
+--   cut       what the auction house keeps of that, in percent; it is taken off already
 --   profit    average - spend, nil if either isn't known
 function Recipes.Figures(recipe)
     local outcomes = recipe and Disenchant.Outcomes(recipe.itemID)
@@ -152,6 +153,7 @@ function Recipes.Figures(recipe)
         if cost then f.spend = f.spend + cost else f.complete = false end
     end
     f.average, f.state = Disenchant.Average(outcomes, Prices.Lowest)
+    f.cut = ns.Cut()
     if f.average then f.average = f.average * recipe.made end
     f.profit = f.complete and f.average and f.average - f.spend or nil
     return f
@@ -267,7 +269,9 @@ function Recipes.AddToTooltip(tooltip, f)
         Line(tooltip, string.format("%s%% %s %s", math.floor(o[4] * 10 + 0.5) / 10,
             Disenchant.CountText(o), Name(o[1])), text)
     end
-    if f.average then Line(tooltip, "Average, after the 5% auction cut", ns.Money(Round(f.average))) end
+    if f.average then
+        Line(tooltip, ("Average, after the %d%% auction cut"):format(f.cut), ns.Money(Round(f.average)))
+    end
 
     if f.profit then
         local copper = Round(math.abs(f.profit))

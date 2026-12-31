@@ -1,5 +1,6 @@
 -- Puts bag items up for auction, one kind of item per click or key press: the game
--- takes no more from an addon. The Bag addon's "Auction all" button uses this.
+-- takes no more from an addon. The Bag addon's "Auction all" and "Sell 5"
+-- buttons use this.
 --
 -- The price is the lowest one at the auction house now, yours included, as in the
 -- game's own Sell tab; the duration is always 2 hours. Not put up: what
@@ -13,7 +14,6 @@ local Posting = {}
 ns.Posting = Posting
 
 local DURATION = 1        -- the game's number for its shortest duration, 2 hours
-local KEPT = 0.95         -- what the auction house's cut leaves of the price
 local RENEW = 90          -- seconds until a price is looked up again
 local TTL = 180           -- seconds a price may be used
 local INTERVAL = 0.2      -- seconds between checks for something to look up
@@ -91,7 +91,7 @@ local function Judge(entry)
     if found.failed then return "failed" end
     if not found.price then return "none" end
     entry.price = found.price
-    if found.price * KEPT <= (ns.VendorPrice(entry.link) or 0) then return "vendor" end
+    if ns.AfterCut(found.price, ns.Cut()) <= (ns.VendorPrice(entry.link) or 0) then return "vendor" end
     return "ready"
 end
 
@@ -117,14 +117,14 @@ function AuctionMagic_PostList(slots)
             if not entry then
                 entry = {
                     key = key, itemKey = itemKey, commodity = commodity, link = info.hyperlink,
-                    location = location, first = info.stackCount, quantity = 0, guids = {},
+                    location = location, first = info.stackCount, quantity = 0, stacks = {},
                 }
                 byKey[key] = entry
                 list[#list + 1] = entry
                 entry.state = status == Enum.ItemCommodityStatus.Unknown and "wait" or Judge(entry)
             end
             entry.quantity = entry.quantity + info.stackCount
-            entry.guids[#entry.guids + 1] = guid
+            entry.stacks[#entry.stacks + 1] = { guid = guid, count = info.stackCount, place = place }
         end
     end
     return list
@@ -140,15 +140,25 @@ end
 
 -- How many to put up at once. All stacks of a commodity, unless there are more of it
 -- than in the slots given: the game picks the stacks, and might take a protected one.
--- Anything else goes one stack at a time.
-local function Amount(entry)
+-- Anything else goes one stack at a time. Never more than `most`, if given.
+-- Also returns the stacks it comes from, those used up with `whole` set.
+local function Amount(entry, most)
     local available = C_AuctionHouse.GetAvailablePostCount(entry.location)
-    if entry.commodity and available <= entry.quantity then return available, true end
-    return math.min(entry.first, available), false
+    local together = entry.commodity and available <= entry.quantity
+    local amount = together and available or math.min(entry.first, available)
+    amount = math.min(amount, most or amount)
+    local taken, left = {}, amount
+    for i, stack in ipairs(entry.stacks) do
+        if left <= 0 or (i > 1 and not together) then break end
+        stack.whole = stack.count <= left
+        left = left - stack.count
+        taken[i] = stack
+    end
+    return amount, taken
 end
 
--- `all`: whether it takes every stack in entry.guids, or only the first
-local function PutUp(entry, amount, all, duration)
+-- `taken`: the stacks it comes from, as Amount returns them
+local function PutUp(entry, amount, taken, duration)
     if amount < 1 then
         refused[entry.key] = GetTime()
         return "The game doesn't let you auction " .. entry.link .. " now."
@@ -166,8 +176,8 @@ local function PutUp(entry, amount, all, duration)
         time = GetTime(), key = entry.key,
         text = ("%dx %s put up at %s each."):format(amount, entry.link, ns.Money(entry.price)),
     }
-    for i, guid in ipairs(entry.guids) do
-        if all or i == 1 then sent[guid] = GetTime() end
+    for _, stack in ipairs(taken) do
+        if stack.whole then sent[stack.guid] = GetTime() end   -- the rest of a stack stays in the bag
     end
     local asks
     if entry.commodity then
@@ -193,8 +203,8 @@ function Posting.PutUpOne(location, price, duration)
     local itemKey = C_AuctionHouse.GetItemKeyFromItem(location)
     return PutUp({
         key = itemKey.itemID, itemKey = itemKey, commodity = true, link = C_Item.GetItemLink(location),
-        location = location, price = price, guids = {},
-    }, math.min(1, C_AuctionHouse.GetAvailablePostCount(location)), false, duration)
+        location = location, price = price,
+    }, math.min(1, C_AuctionHouse.GetAvailablePostCount(location)), {}, duration)
 end
 
 -- Would a press now come too early, for what AuctionMagic_PostList returned? That is while
@@ -209,17 +219,32 @@ function AuctionMagic_PostLoading(list)
     return waiting and Gate.MayLookUp()
 end
 
--- Puts up the next item of these slots; call it from a click or key press only.
+-- What AuctionMagic_PostNext would put up next, for what AuctionMagic_PostList returned:
+-- the slots it comes from, as they were given to that. Empty if there is nothing.
+function AuctionMagic_PostPreview(list, most)
+    local places = {}
+    for _, entry in ipairs(list) do
+        if entry.state == "ready" then
+            local _, taken = Amount(entry, most)
+            for i, stack in ipairs(taken) do places[i] = stack.place end
+            break
+        end
+    end
+    return places
+end
+
+-- Puts up the next item of these slots, no more than `most` of it if given; call it from
+-- a click or key press only.
 -- Returns the reason if nothing was put up, and true if that is only for a moment.
-function AuctionMagic_PostNext(slots)
+function AuctionMagic_PostNext(slots, most)
     if not Gate.Open() then return "Open the auction house first." end
     AuctionMagic_PostSoon()
     local waiting, skipped = false, false
     for _, entry in ipairs(AuctionMagic_PostList(slots)) do
         if entry.state == "ready" then
             if MustWait() then return "The auction house is busy. Try again in a moment.", true end
-            local amount, all = Amount(entry)
-            return PutUp(entry, amount, all, DURATION)
+            local amount, taken = Amount(entry, most)
+            return PutUp(entry, amount, taken, DURATION)
         elseif entry.state == "wait" then
             waiting = true
         else
