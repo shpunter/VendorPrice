@@ -155,7 +155,7 @@ local function MayLookUp()
     return ns.HunterShown() and Gate.Free()
 end
 
--- is there a lookup now? The background ones (Auto, Sweep, PostedPrices, Lowest) wait for it.
+-- is there a lookup now? The background ones (Auto, PostedPrices, Lowest) wait for it.
 function Hunter.Busy()
     return MayLookUp() and (current ~= nil or NextDue() ~= nil)
 end

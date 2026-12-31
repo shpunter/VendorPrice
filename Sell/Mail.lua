@@ -18,7 +18,11 @@ local LATE = 3600          -- seconds what ran out may take to come back
 local SAME = 60            -- seconds the times of one letter, read twice, may differ
 local MARGIN = 600         -- seconds after its end from which a post should have come back
 local SETTLE = 3           -- seconds until the inbox is surely there
-local LONGEST = 48 * 3600  -- seconds an auction lasts at most
+local LONGEST = 24 * 3600  -- seconds an auction lasts at most
+local FETCH = 60           -- seconds until the game fetches the letters again
+local CLOSED = 5           -- seconds after the mailbox closed that the last of it may be told
+
+ns.MAIL_LIFE = LIFE
 
 -- Saved per account, the letters already counted, as they may stay in the inbox: { character,
 -- kind = "sale" or "back", name, units, paid, buyer, ends = when the game deletes it,
@@ -131,9 +135,13 @@ end
 
 local function CountSale(post, mail, arrived)
     post.mailed = (post.mailed or 0) + mail.units
-    if post.mailed <= (post.sold or 0) then return false end
+    if post.mailed <= (post.sold or 0) then
+        ns.NoteMailed(post, mail.units, arrived, SLACK)
+        return false
+    end
     post.saleAt = arrived - DELAY       -- its money is here, not on its way
     ns.SetSold(post, post.mailed)
+    ns.NoteMailed(post, mail.units, arrived, SLACK)
     post.changed = time()
     if post.sold >= post.quantity then post.state, post.selling = "sold", nil end
     return true
@@ -189,7 +197,7 @@ local function ReadInbox()
             if post and CountSale(post, mail, arrived) then changed = true end
         else
             local post = PostOfReturn(posts, mail, arrived)
-            if post then changed = CountReturn(post, mail) else mail.lost = true end
+            if post then changed = CountReturn(post, mail) else mail.lost, changed = true, true end
         end
     end
     if changed then ns.RefreshPosted() end
@@ -207,20 +215,65 @@ local function MayBeBack(post, mails)
     return false
 end
 
+-- Ran out, and the letters have yet to tell how much of it sold? Not if it ran out before they
+-- were read at all, or if what came back may be of another post: that is never known.
+local function Untold(post, mails)
+    local expires = Expires(post)
+    return (not post.state or post.state == "ended") and not post.returned
+        and expires > (AuctionMagicMailsSince or time()) and time() > expires and not MayBeBack(post, mails)
+end
+
+-- is there such a post among these?
+function ns.MailMayTell(posts)
+    local mails = Counted()
+    for _, post in ipairs(posts) do
+        if Untold(post, mails) then return true end
+    end
+    return false
+end
+
 local function CountNotReturned()
     if not MailFrame:IsShown() then return end
     local shown, all = GetInboxNumItems()
     if all and all > shown then return end         -- it may be among those not shown yet
     local mails, changed = Counted(), false
     for _, post in ipairs(ns.MyPosts()) do
-        local expires = Expires(post)
-        if (not post.state or post.state == "ended") and not post.returned
-            and expires > AuctionMagicMailsSince and time() > expires + MARGIN and not MayBeBack(post, mails) then
+        if Untold(post, mails) and time() > Expires(post) + MARGIN then
             ns.SetSold(post, post.quantity)
             post.state, post.changed, post.selling, changed = "sold", time(), nil, true
         end
     end
     if changed then ns.RefreshPosted() end
+end
+
+---------------------------------------------------------------------------
+-- the money in the mailbox (Arriving.lua)
+
+local fetched = nil        -- when the game last fetched the letters
+local closed = nil         -- when the mailbox was closed, by GetTime()
+local hooked = false
+
+hooksecurefunc("CheckInbox", function()
+    if not fetched or time() - fetched >= FETCH then fetched = time() end
+end)
+
+-- away from the mailbox the game may still have the letters of before, or none
+local function AtMailbox()
+    if not hooked then
+        hooked = true
+        MailFrame:HookScript("OnHide", function() closed = GetTime() end)
+    end
+    return MailFrame:IsShown() or closed ~= nil and GetTime() - closed < CLOSED
+end
+
+local function ReadMoney()
+    local shown, all = GetInboxNumItems()
+    local money = 0
+    for index = 1, shown do
+        local _, _, _, _, inLetter = GetInboxHeaderInfo(index)
+        money = money + (inLetter or 0)
+    end
+    ns.NoteInbox(fetched or time(), money, all ~= nil and all > shown)
 end
 
 local CountSoon = ns.Soon(SETTLE, CountNotReturned)
@@ -233,6 +286,8 @@ events:SetScript("OnEvent", function(_, event)
         AuctionMagicMailsSince = AuctionMagicMailsSince or time()
         return
     end
+    if AtMailbox() then ReadMoney() end      -- first: sales read of are then in it
     ReadInbox()
     CountSoon()
+    ns.RefreshMoney()
 end)

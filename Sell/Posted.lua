@@ -2,7 +2,7 @@
 -- screen. Its tab "Sells" has first what is still up, the most undercut on top, then
 -- faded what sold and what ran out (Sold.lua), the latest first, with a line between
 -- these groups; what you cancelled is not listed; "Buys" has what you bought (Buy\Bought.lua);
--- "Money" has how much arrives for your sales, and when (Arriving.lua). The "Posted" button
+-- "Money" has how much is in the mailbox and arrives for your sales, and when (Arriving.lua). The "Posted" button
 -- of the Auction Magic window and /amposted open or close it; the latter works anywhere.
 -- It closes when the auction house opens. While that is open, a click on what is still
 -- up cancels it (Sold.lua).
@@ -159,25 +159,33 @@ end
 -- the tab "Money"
 
 local function MoneyRows()
-    local lines, total = ns.ArrivalLines()
-    return lines, ("|cffffd100You have:|r %s    |cff20ff20Arriving:|r %s%s"):format(ns.Money(GetMoney()),
-        ns.Money(total), Selling(ns.MyPosts()) and " |cff20ff20+?|r" or "")
+    local lines, total, mail = ns.ArrivalLines()
+    return lines, ("|cffffd100You have:|r %s    |cff20ff20In the mail:|r %s%s    |cff20ff20Arriving:|r %s%s"):format(
+        ns.Money(GetMoney()), ns.Money(mail.money), mail.more and " |cff20ff20+?|r" or "", ns.Money(total), Selling(ns.MyPosts()) and " |cff20ff20+?|r" or "")
 end
 
 local function PaintMoney(row, line)
-    row.Icon:SetTexture("Interface\\Icons\\INV_Misc_Coin_01")
-    row.Name:SetText(line.minutes == 60 and "In 1 hour" or ("In %d min"):format(line.minutes))
+    row.Icon:SetTexture(line.inMail and "Interface\\Icons\\INV_Letter_15" or "Interface\\Icons\\INV_Misc_Coin_01")
+    row.Name:SetText(line.inMail and "In the mail" or line.minutes == 60 and "In 1 hour" or ("In %d min"):format(line.minutes))
     row.Price:SetText(line.money > 0 and ns.Money(line.money) or "-")
     row.Rivals:SetText(ns.Money(line.total))
     row.Total:SetText(ns.Money(GetMoney() + line.total))
-    row.Time:SetText(date("%H:%M", line.at))
+    row.Time:SetText(line.inMail and "now" or date("%H:%M", line.at))
 end
 
 local TIP_LINES = 20       -- sales listed at most
 
 local function MoneyTooltip(line)
-    GameTooltip:AddLine(("Arrives by %s"):format(date("%H:%M", line.at)))
-    if #line.arrivals == 0 then GameTooltip:AddLine("Nothing in these 15 minutes.", 1, 1, 1) end
+    GameTooltip:AddLine(line.inMail and "In your mailbox" or ("Arrives by %s"):format(date("%H:%M", line.at)))
+    if line.inMail then
+        if line.read > 0 then
+            GameTooltip:AddDoubleLine("When you last opened it", ns.Money(line.read), 1, 1, 1, 1, 1, 1)
+        end
+        if line.more then GameTooltip:AddLine("It has more letters than the game shows at once.", 1, 1, 1) end
+        if line.arrivals[1] then GameTooltip:AddLine("Came since:") end
+    elseif #line.arrivals == 0 then
+        GameTooltip:AddLine("Nothing in these 15 minutes.", 1, 1, 1)
+    end
     for i, arrival in ipairs(line.arrivals) do
         if i > TIP_LINES then
             GameTooltip:AddLine(("and %d more"):format(#line.arrivals - TIP_LINES), 1, 1, 1)
@@ -219,7 +227,7 @@ local VIEWS = {
     {
         tab = "Money", title = "Money arriving", time = "At", renew = true,
         headers = { "Within", "Arrives", "Arrives in total", "You will have" },
-        empty = "Nothing is on its way. What you sell arrives by mail an hour later.",
+        empty = "Nothing is on its way or in the mail. What you sell arrives by mail an hour later.",
         Rows = MoneyRows, Paint = PaintMoney, ShowTip = MoneyTooltip,
     },
 }
@@ -365,6 +373,11 @@ function ns.RefreshPosted()
     if window and window:IsShown() then Fill() end
 end
 
+-- what is in the mailbox changed
+function ns.RefreshMoney()
+    if window and window:IsShown() and view.renew then Fill() end
+end
+
 -- the lowest prices changed
 function ns.RefreshPostedPrices()
     if not (window and window:IsShown() and view.lowest) then return end
@@ -426,7 +439,8 @@ local function Build()
     window.ScrollBox = scrollBox
 
     -- the footer, right. Sells: what is still up brings in if it all sells, and what sold
-    -- did. Buys: what you spent. Money: what you have, and all that arrives.
+    -- did. Buys: what you spent. Money: what you have, what is in the mail, and
+    -- all that arrives.
     window.Totals = window:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     window.Totals:SetPoint("BOTTOMRIGHT", -27, 8)
     window.Totals:SetJustifyH("RIGHT")

@@ -21,19 +21,6 @@ local function PaintSelected(row)
     row.Selected:SetShown(row.tier.taken or false)
 end
 
-local unshown = { SetText = function() end }     -- takes the text of a coin there is no place for
-
--- How much cheaper the line is than the one below it; nothing if they are the same. In
--- silver and copper, or from one gold on in gold and silver.
-local function PaintStep(row, step)
-    local large, small = row.ChangeLarge, row.ChangeSmall
-    if step >= 10000 then
-        ns.SetCoins(large, small, unshown, step, "-")
-    else
-        ns.SetCoins(unshown, large, small, step > 0 and step or nil, "-")
-    end
-end
-
 local function InitPrice(row, tier)
     row.tier = tier
     ns.SetCoins(row.Gold, row.Silver, row.Copper, tier.unit)
@@ -43,7 +30,7 @@ local function InitPrice(row, tier)
     row.Quantity:SetTextColor(shade, shade, shade)
     row.Stripe:SetAtlas(row:GetElementDataIndex() % 2 == 1 and "auctionhouse-rowstripe-1"
         or "auctionhouse-rowstripe-2")
-    PaintStep(row, tier.step)
+    ns.PaintStep(row, tier.step)
     PaintSelected(row)
 end
 

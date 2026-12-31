@@ -7,7 +7,6 @@ local _, ns = ...
 local Disenchant, materials = ns.Disenchant, ns.DisenchantTable.materials
 
 local PRICE_TTL = 300     -- seconds until a material's price is looked up again
-local CUT = 0.05          -- the auction house keeps this share of a sale
 
 local prices = {}         -- by material: { price, time }; price false: none for sale, or no answer
 
@@ -70,7 +69,7 @@ local function Average(outcomes, priceOf)
         end
     end
     if not any then return nil end
-    return sum * (1 - CUT), state
+    return sum * (1 - ns.Cut() / 100), state
 end
 Disenchant.Average = Average
 

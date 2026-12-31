@@ -20,7 +20,7 @@ local Auto = {
 ns.Auto = Auto
 
 -- is a price on screen waiting, such as that of a reagent of the recipe shown, or just bought?
-function Auto.Urgent()
+local function Urgent()
     return Auto.later[1] ~= nil and Auto.later[1].urgent == true
 end
 
@@ -33,7 +33,7 @@ local function Allowed()
     -- also while our window is closed: the professions window needs its prices
     return Gate.Free() and ui.frame          -- buying and the category scan go first
         -- the urgent ones on any page of the auction house, unless an item is open there
-        and (Browsing() or Auto.Urgent() and Gate.MayLookUp())
+        and (Browsing() or Urgent() and Gate.MayLookUp())
         and not ns.Hunter.Busy()             -- and so do the items you hunt
 end
 
@@ -49,11 +49,6 @@ function Auto.Next()
     end
     -- what you put up for auction goes first, then the prices of what is up already
     if ns.Posting.TakeTurn() or ns.PostedPrices.TakeTurn() then
-        Auto.waiting = true
-        return
-    end
-    -- the background scan of categories goes before what nothing waits for
-    if #Auto.queue == 0 and not Auto.Urgent() and ns.Sweep.Step() then
         Auto.waiting = true
         return
     end
@@ -121,7 +116,7 @@ function Auto.LookUpMaterial(itemID)
 end
 
 -- the same, when there is nothing else to look up; with `first`, before the others
--- that wait for that and the background scan of categories, on any page
+-- that wait for that, on any page
 function Auto.LookUpLater(itemID, first)
     local itemKey = C_AuctionHouse.MakeItemKey(itemID)
     local id = Looks.KeyID(itemKey)

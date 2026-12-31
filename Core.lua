@@ -85,6 +85,20 @@ function ns.SetCoins(goldText, silverText, copperText, amount, sign, icon)
     copperText:SetText(copper and (silver and "" or sign) .. copper or "")
 end
 
+local unshown = { SetText = function() end }     -- takes the text of a coin there is no place for
+
+-- How much cheaper a line of prices is than the one below it, in the texts ChangeLarge and
+-- ChangeSmall of `frame`; nothing if they are the same or `step` is nil. In silver and
+-- copper, or from one gold on in gold and silver.
+function ns.PaintStep(frame, step)
+    local large, small = frame.ChangeLarge, frame.ChangeSmall
+    if step and step >= 10000 then
+        ns.SetCoins(large, small, unshown, step, "-")
+    else
+        ns.SetCoins(unshown, large, small, step and step > 0 and step or nil, "-")
+    end
+end
+
 function ns.Print(msg)
     print("|cff33ff99Auction Magic:|r " .. msg)
 end

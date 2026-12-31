@@ -132,7 +132,6 @@ local function Finish()
     Scan.waiting = nil
     Scan.token = Scan.token + 1
     Scan.ended = GetTime()
-    ns.RefreshMarks()
     ns.RebuildSoon()
     C_Timer.After(LOAD_WAIT + 0.5, ns.RebuildSoon)   -- item data is waited for until then
     ns.UpdateStatus()
@@ -151,7 +150,7 @@ local function Step()
 end
 
 -- a search for everything these filters let through, cheapest first
-function Scan.Query(classFilters, implicit)
+local function Query(classFilters, implicit)
     local filters = QualityFilters()
     if implicit then filters[#filters + 1] = implicit end
     return {
@@ -173,7 +172,7 @@ function SendQuery()
     end
     Scan.waiting = nil
     Scan.sending = true
-    local ok, err = pcall(C_AuctionHouse.SendBrowseQuery, Scan.Query(cat.filters, cat.implicit))
+    local ok, err = pcall(C_AuctionHouse.SendBrowseQuery, Query(cat.filters, cat.implicit))
     Scan.sending = false
     if not ok then
         ns.Warn("couldn't scan " .. cat.name .. ": " .. tostring(err))
@@ -207,7 +206,6 @@ function Scan.Start()
     Scan.current, Scan.running = cat, true
     Scan.pages, Scan.done, Scan.ended = 0, false, nil
     ns.ScanStarted()
-    ns.RefreshMarks()
     SendQuery()
     ns.UpdateStatus()
 end

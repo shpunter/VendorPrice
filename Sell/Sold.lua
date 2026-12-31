@@ -22,7 +22,7 @@ local INTERVAL = 0.5      -- seconds between checks whether to ask
 local PRESS_HOLD = 3      -- seconds a scan waits for a press
 local CANCEL_WAIT = 10    -- seconds after which an auction still listed was not cancelled after all
 local SETTLE = 2          -- seconds until a new auction must be in the game's list
-local LONGEST = 48        -- hours an auction lasts at most
+local LONGEST = 24        -- hours an auction lasts at most
 
 local asked = nil         -- when the list was last asked for, this visit
 local askSoon = false

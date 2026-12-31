@@ -17,10 +17,11 @@
 --      4 and 5; your list, now and then (Sell\Sold.lua), waits for 4
 --   7. the lookups for the lists and the professions window (Window\Auto.lua): each time
 --      they let 4 and 6 send first, but for the Lowest column, which has its own turn
---   8. the background scan of categories (Window\Sweep.lua): once nothing waits for 7
 --
 -- Whether the auction house takes a request at this moment
 -- (C_AuctionHouse.IsThrottledMessageSystemReady), each asks for itself, last of all.
+--
+-- Also here: how much of a sale the auction house that is open keeps.
 
 local _, ns = ...
 
@@ -34,9 +35,19 @@ local ITEM_PAGES = { "ItemBuyFrame", "CommoditiesBuyFrame" }
 
 -- This file loads before all others that listen to these events, so they find it up to date.
 local open = false
+local cut = nil           -- what it keeps of a sale, in percent; nil until known
+local PROBE = 2589        -- Linen Cloth, to tell the cut by
 ns.OnEvents({
-    AUCTION_HOUSE_SHOW = function() open = true end,
-    AUCTION_HOUSE_CLOSED = function() open = false end,
+    PLAYER_LOGIN = function() C_Item.RequestLoadItemDataByID(PROBE) end,
+    -- what crafting brings depends on the cut, so it is painted again
+    AUCTION_HOUSE_SHOW = function()
+        open, cut = true, nil
+        ns.CraftPricesChanged()
+    end,
+    AUCTION_HOUSE_CLOSED = function()
+        open, cut = false, nil
+        ns.CraftPricesChanged()
+    end,
 })
 
 -- as the game's events tell
@@ -47,6 +58,60 @@ end
 -- Is its window on the screen? That comes and goes a moment before or after the events.
 function Gate.Shown()
     return AuctionHouseFrame ~= nil and AuctionHouseFrame:IsShown()
+end
+
+---------------------------------------------------------------------------
+-- its cut
+--
+-- The game doesn't tell the cut, but the deposit gives it away: for 2 hours the houses of
+-- the Alliance and the Horde take 5% of what a vendor pays, and 5% of a sale; the neutral
+-- one, Blackwater, takes 25% and 15%. This works at any auctioneer, wherever it stands.
+
+local USUAL = 5           -- also counts while the cut is not known, and away from the auction house
+local CUTS = { [5] = 5, [25] = 15 }     -- by the deposit, both in percent
+local SHORTEST = 1        -- the game's number for 2 hours
+local UNITS = 20          -- of the cloth
+local LEAST = 20          -- copper a vendor must pay, or the deposits are too close to tell
+
+-- the cut that goes with this deposit for something a vendor pays so much for; nil if none does
+local function CutBy(deposit, vendor)
+    if not deposit or vendor < LEAST then return nil end
+    for rate, percent in pairs(CUTS) do
+        if math.abs(deposit - vendor * rate / 100) <= 1 then return percent end      -- it is rounded
+    end
+end
+
+-- What a vendor pays by the game's data, which the deposit goes by, even if vendors refuse it.
+local function SellPrice(item)
+    return select(11, C_Item.GetItemInfo(item)) or 0
+end
+
+-- what the auction house keeps of a sale now, in percent
+function ns.Cut()
+    if open and not cut then
+        cut = CutBy(C_AuctionHouse.CalculateCommodityDeposit(PROBE, SHORTEST, UNITS), SellPrice(PROBE) * UNITS)
+    end
+    return cut or USUAL
+end
+
+-- The same for what is being put up, told by its own deposit if that is enough; nil if
+-- not known.
+function ns.CutOf(location, units)
+    local itemID, deposit = C_Item.GetItemID(location), nil
+    if C_AuctionHouse.GetItemCommodityStatus(location) == Enum.ItemCommodityStatus.Commodity then
+        deposit = C_AuctionHouse.CalculateCommodityDeposit(itemID, SHORTEST, units)
+    else
+        deposit = C_AuctionHouse.CalculateItemDeposit(location, SHORTEST, units)
+    end
+    local own = CutBy(deposit, SellPrice(C_Item.GetItemLink(location) or itemID) * units)
+    if own then cut = own else ns.Cut() end
+    return cut
+end
+
+-- What is left of a sale. The cut is rounded down to whole coppers. `percent`: that of the
+-- house it was put up in; the usual one if not known.
+function ns.AfterCut(copper, percent)
+    return copper - math.floor(copper * (percent or USUAL) / 100)
 end
 
 ---------------------------------------------------------------------------

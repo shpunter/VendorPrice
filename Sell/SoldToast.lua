@@ -81,14 +81,15 @@ end
 -- What it brings, as far as the posts it may be tell. Of a stack it is not known how many
 -- sold, and a starting bid may have been raised.
 local function DetailText(posts)
-    local price, each
+    local money, each
     for _, post in ipairs(posts) do
-        if post.bid or not post.price or (price and price ~= post.price) then return "Sold" end
-        price = post.price
+        local brings = not post.bid and post.price and ns.AfterCut(post.price, post.cut)
+        if not brings or (money and money ~= brings) then return "Sold" end
+        money = brings
         each = each or post.quantity > 1
     end
-    if not price then return "Sold" end
-    return ("Sold: |cff20ff20+%s|r%s"):format(ns.Money(math.floor(price * ns.KEPT + 0.5)), each and " each" or "")
+    if not money then return "Sold" end
+    return ("Sold: |cff20ff20+%s|r%s"):format(ns.Money(money), each and " each" or "")
 end
 
 -- posts: those of yours that are still up and have this name

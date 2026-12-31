@@ -108,7 +108,7 @@ end
 -- The age goes first, then the rarest materials.
 local function Lines(f, room)
     local sums = { { left = "Reagents cost", price = f.spend, word = not f.complete and "+ ?" or nil } }
-    if f.average then sums[2] = { left = "Average sale, after the 5% cut", price = f.average } end
+    if f.average then sums[2] = { left = ("Average sale, after the %d%% cut"):format(f.cut), price = f.average } end
     if f.profit then
         local loss = f.profit <= -0.5
         sums[#sums + 1] = { left = loss and "Average loss" or "Average profit",

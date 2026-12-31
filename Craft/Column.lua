@@ -85,15 +85,14 @@ end
 ---------------------------------------------------------------------------
 -- the column
 
-local shown = false       -- whether the list was last laid out with the column
-
 local function RecipesListed()
-    if ns.Sweep.HasResults() then return shown end    -- not what the list shows
     for _, result in ipairs(C_AuctionHouse.GetBrowseResults()) do
         if result.itemKey and ns.RecipeItems[result.itemKey.itemID] then return true end
     end
     return false
 end
+
+local shown = false       -- whether the list was last laid out with the column
 
 function ns.AddCraftColumn(tableBuilder, owner)
     shown = RecipesListed()
